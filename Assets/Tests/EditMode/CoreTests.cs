@@ -1,0 +1,116 @@
+using System.Collections.Generic;
+using System.Linq;
+using FriendslopHexGame.Core;
+using Newtonsoft.Json;
+using NUnit.Framework;
+
+namespace FriendslopHexGame.Tests
+{
+    public class CoreTests
+    {
+        static GameState NewGame(int players, int seed = 1) =>
+            Engine.NewGame(new RulesetConfig(), Enumerable.Range(0, players).Select(i => ("P" + i, i)).ToList(), seed);
+
+        [Test]
+        public void StandardBoardCounts()
+        {
+            var t = Topology.For(BoardConfig.StandardDefault().Rows);
+            Assert.AreEqual(19, t.Hexes.Count);
+            Assert.AreEqual(54, t.Vertices.Count);
+            Assert.AreEqual(72, t.Edges.Count);
+            Assert.AreEqual(30, t.Edges.Count(e => e.Coastal));
+        }
+
+        [Test]
+        public void ExtendedBoardCounts()
+        {
+            var t = Topology.For(BoardConfig.ExtendedDefault().Rows);
+            Assert.AreEqual(30, t.Hexes.Count);
+            Assert.AreEqual(80, t.Vertices.Count);
+            Assert.AreEqual(109, t.Edges.Count);
+            Assert.AreEqual(38, t.Edges.Count(e => e.Coastal));
+        }
+
+        [Test]
+        public void GeneratorIsSeededAndFair()
+        {
+            for (int seed = 0; seed < 200; seed++)
+            {
+                var a = NewGame(4, seed);
+                var b = NewGame(4, seed);
+                CollectionAssert.AreEqual(a.HexTerrain, b.HexTerrain);
+                CollectionAssert.AreEqual(a.HexToken, b.HexToken);
+                var topo = a.Topo();
+                for (int h = 0; h < topo.Hexes.Count; h++)
+                    if (a.HexToken[h] == 6 || a.HexToken[h] == 8)
+                        Assert.IsFalse(topo.Hexes[h].Neighbors.Any(n => a.HexToken[n] == 6 || a.HexToken[n] == 8), $"seed {seed}");
+                Assert.AreEqual(9, a.Harbors.Count);
+                var corners = a.Harbors.SelectMany(hb => new[] { topo.Edges[hb.Edge].A, topo.Edges[hb.Edge].B }).ToList();
+                Assert.AreEqual(corners.Count, corners.Distinct().Count(), "harbors share a corner");
+            }
+            Assert.AreEqual(11, NewGame(6).Harbors.Count);
+        }
+
+        [Test]
+        public void SetupIsSnakeOrderAndPaysSecondSettlement()
+        {
+            var s = NewGame(3);
+            var engine = new Engine(s, 7);
+            var order = new List<int>();
+            while (s.IsSetup)
+            {
+                int p = s.Current;
+                order.Add(p);
+                int v = Rules.LegalSettlements(s, p).First();
+                Assert.IsNull(engine.Apply(p, GameAction.Of(ActionType.PlaceSettlement, v), null));
+                Assert.IsNull(engine.Apply(p, GameAction.Of(ActionType.PlaceRoad, Rules.LegalRoads(s, p).First()), null));
+            }
+            CollectionAssert.AreEqual(new[] { 0, 1, 2, 2, 1, 0 }, order);
+            Assert.AreEqual(Phase.Roll, s.Phase);
+            Assert.IsTrue(s.Players.All(p => p.Settlements == 2 && p.Roads == 2));
+            Assert.IsTrue(s.Players.Any(p => p.CardCount > 0));
+        }
+
+        [Test]
+        public void RejectsOutOfTurnAndSpacing()
+        {
+            var s = NewGame(2);
+            var engine = new Engine(s, 1);
+            Assert.IsNotNull(engine.Apply(1, GameAction.Of(ActionType.PlaceSettlement, 0), null));
+            Assert.IsNull(engine.Apply(0, GameAction.Of(ActionType.PlaceSettlement, 0), null));
+            Assert.IsNotNull(engine.Apply(0, GameAction.Of(ActionType.PlaceSettlement, s.Topo().Vertices[0].Neighbors[0]), null));
+        }
+
+        [Test]
+        public void StateSurvivesJson()
+        {
+            var s = NewGame(4);
+            var copy = JsonConvert.DeserializeObject<GameState>(JsonConvert.SerializeObject(s));
+            CollectionAssert.AreEqual(s.HexToken, copy.HexToken);
+            CollectionAssert.AreEqual(s.Board.Rows, copy.Board.Rows);
+            Assert.AreEqual(s.Harbors.Count, copy.Harbors.Count);
+            Assert.AreEqual(s.Players[2].Name, copy.Players[2].Name);
+            Assert.AreEqual(s.Rules.CityCost, copy.Rules.CityCost);
+        }
+
+        [Test]
+        public void RollProducesAndTurnPasses()
+        {
+            var s = NewGame(2);
+            var engine = new Engine(s, 3);
+            while (s.IsSetup)
+            {
+                int p = s.Current;
+                engine.Apply(p, GameAction.Of(ActionType.PlaceSettlement, Rules.LegalSettlements(s, p).First()), null);
+                engine.Apply(p, GameAction.Of(ActionType.PlaceRoad, Rules.LegalRoads(s, p).First()), null);
+            }
+            Assert.IsNotNull(engine.Apply(0, GameAction.Of(ActionType.EndTurn), null), "must roll first");
+            Assert.IsNull(engine.Apply(0, GameAction.Of(ActionType.Roll), null));
+            if (s.Phase == Phase.MoveRobber)
+                Assert.IsNull(engine.Apply(0, GameAction.Of(ActionType.MoveRobber, (s.Robber + 1) % s.HexTerrain.Length), null));
+            Assert.AreEqual(Phase.Main, s.Phase);
+            Assert.IsNull(engine.Apply(0, GameAction.Of(ActionType.EndTurn), null));
+            Assert.AreEqual(1, s.Current);
+        }
+    }
+}
