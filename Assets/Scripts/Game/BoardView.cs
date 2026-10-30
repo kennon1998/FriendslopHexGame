@@ -88,7 +88,7 @@ namespace FriendslopHexGame.Game
                 var rot = AlongX(ox, oz);
                 var mid = Pos(edge.MidX, edge.MidZ);
                 Spawn("SM_HarborDock", mid, rot, boardRoot);
-                Spawn(harbor.Resource < 0 ? "SM_HarborToken_Generic" : HarborTokens[harbor.Resource], mid + rot * new Vector3(0.55f, 0, 0), rot, boardRoot);
+                Spawn(harbor.Resource < 0 ? "SM_HarborToken_Generic" : HarborTokens[harbor.Resource], mid + rot * new Vector3(0.95f, 0, 0)   /* chip at the pier end so the dock shows */, rot, boardRoot);
             }
 
             piecesRoot = new GameObject("Pieces").transform;
