@@ -15,7 +15,8 @@ namespace FriendslopHexGame.Core
                     return Build(s, Rules.LegalSettlements(s, player), ActionType.PlaceSettlement);
                 case Phase.SetupRoad:
                     return Build(s, Rules.LegalRoads(s, player), ActionType.PlaceRoad);
-                case Phase.Roll: return GameAction.Of(ActionType.Roll);
+                case Phase.Roll: return Development(s) ?? GameAction.Of(ActionType.Roll);
+                case Phase.FreeRoads: return Build(s, Rules.LegalRoads(s, player), ActionType.PlaceRoad);
                 case Phase.MoveRobber:
                     int hex = Enumerable.Range(0, s.HexTerrain.Length).Where(h => Rules.CheckRobber(s, h) == null)
                         .OrderByDescending(h => s.Topo().Hexes[h].Vertices.Sum(v =>
@@ -32,9 +33,49 @@ namespace FriendslopHexGame.Core
                         ?? TradeToward(s, s.Rules.CityCost, s.Players[player].Settlements > 0 && s.Players[player].Cities < s.Rules.MaxCities)
                         ?? TradeToward(s, s.Rules.SettlementCost, s.Players[player].Settlements < s.Rules.MaxSettlements)
                         ?? Build(s, Rules.LegalRoads(s, player), ActionType.PlaceRoad);
-                    return action ?? GameAction.Of(ActionType.EndTurn);
+                    return action ?? Development(s) ?? (s.DevelopmentDeck.Count > 0 && Rules.Afford(s.Players[player], s.Rules.DevelopmentCost) == null
+                        ? GameAction.Of(ActionType.BuyDevelopment) : GameAction.Of(ActionType.EndTurn));
                 default: return null;
             }
+        }
+
+        static GameAction Development(GameState s)
+        {
+            if (s.IsSpecialBuild || s.DevelopmentPlayed) return null;
+            var p = s.Players[s.Current];
+            for (int i = 0; i < p.Development.Count; i++)
+            {
+                var card = p.Development[i];
+                if (card.BoughtWindow >= s.Turn || card.Kind == DevelopmentKind.VictoryPoint) continue;
+                var a = GameAction.Of(ActionType.PlayDevelopment, i);
+                if (card.Kind == DevelopmentKind.RoadBuilding)
+                {
+                    var old = s.Phase; s.Phase = Phase.FreeRoads;
+                    bool legal = Rules.LegalRoads(s, s.Current).Any(); s.Phase = old;
+                    if (!legal) continue;
+                }
+                if (card.Kind == DevelopmentKind.Monopoly)
+                    a.Get = Enumerable.Range(0, 5).OrderByDescending(r => s.Players.Where(x => x != p).Sum(x => x.Cards[r])).First();
+                if (card.Kind == DevelopmentKind.YearOfPlenty)
+                {
+                    a.Cards = new int[5];
+                    for (int n = 0; n < Math.Min(2, s.Bank.Sum()); n++)
+                    {
+                        int r = Enumerable.Range(0, 5).Where(k => s.Bank[k] > a.Cards[k]).OrderBy(k => p.Cards[k] + a.Cards[k]).First();
+                        a.Cards[r]++;
+                    }
+                }
+                return a;
+            }
+            return null;
+        }
+
+        public static GameAction RespondToTrade(GameState s)
+        {
+            var t = s.Trade;
+            if (t == null) return null;
+            bool affordable = Enumerable.Range(0, 5).All(r => s.Players[t.To].Cards[r] >= t.Receive[r] && s.Players[t.From].Cards[r] >= t.Give[r]);
+            return new GameAction { Type = affordable && t.Give.Sum() >= t.Receive.Sum() ? ActionType.AcceptTrade : ActionType.RejectTrade, OfferId = t.Id };
         }
 
         /// <summary>Discards what this seat owes, always from its largest pile.</summary>
@@ -64,11 +105,11 @@ namespace FriendslopHexGame.Core
 
         static GameAction TradeToward(GameState s, int[] cost, bool needed)
         {
-            if (!needed) return null;
+            if (!needed || s.IsSpecialBuild) return null;
             var cards = s.Players[s.Current].Cards;
             for (int get = 0; get < cost.Length; get++)
             {
-                if (cards[get] >= cost[get]) continue;
+                if (cards[get] >= cost[get] || s.Bank[get] == 0) continue;
                 for (int give = 0; give < cost.Length; give++)
                     if (give != get && cards[give] - cost[give] >= Rules.TradeRate(s, s.Current, give))
                         return new GameAction { Type = ActionType.BankTrade, Give = give, Get = get };

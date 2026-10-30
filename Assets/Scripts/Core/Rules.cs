@@ -34,7 +34,7 @@ namespace FriendslopHexGame.Core
             var p = s.Players[player];
             if (p.Roads >= s.Rules.MaxRoads) return "You have no roads left.";
             if (!ConnectsAt(s, player, e.A, edge) && !ConnectsAt(s, player, e.B, edge)) return "A road must connect to your roads or buildings.";
-            return Afford(p, s.Rules.RoadCost);
+            return s.Phase == Phase.FreeRoads ? null : Afford(p, s.Rules.RoadCost);
         }
 
         /// <summary>A road joins the network at a corner you own, or at an empty corner where one of your roads ends.</summary>

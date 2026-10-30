@@ -10,6 +10,7 @@ using Unity.Services.Authentication;
 using Unity.Services.Core;
 using Unity.Services.Multiplayer;
 using UnityEngine;
+using FriendslopHexGame.Core;
 
 namespace FriendslopHexGame.Game
 {
@@ -42,6 +43,7 @@ namespace FriendslopHexGame.Game
         /// <summary>Seats are lobby order: Names[i] and PieceSets[i] belong to seat i; Seats maps each connection to its seat.</summary>
         public sealed class StartInfo
         {
+            public ExtendedTurnMode ExtendedTurns;
             public bool ExtendedBoard;
             public List<string> Names = new List<string>();
             public List<int> PieceSets = new List<int>();
@@ -63,6 +65,7 @@ namespace FriendslopHexGame.Game
 
         sealed class LobbyInfo
         {
+            public ExtendedTurnMode ExtendedTurns;
             public bool ExtendedBoard;
             public List<LobbyPlayer> Players;
         }
@@ -84,6 +87,7 @@ namespace FriendslopHexGame.Game
         public bool IsHost { get; private set; }
         public bool Started { get; private set; }
         public bool ExtendedBoard { get; private set; }
+        public ExtendedTurnMode ExtendedTurns { get; private set; }
         public int LobbyCapacity => ExtendedBoard ? 6 : 4;
         public int MinimumPlayers => ExtendedBoard ? 5 : 3;
         public bool CanStart => IsHost && !Started && Players.Count >= MinimumPlayers && Players.Count <= LobbyCapacity;
@@ -308,6 +312,7 @@ namespace FriendslopHexGame.Game
             Players.Clear();
             var lobby = JsonConvert.DeserializeObject<LobbyInfo>(json);
             ExtendedBoard = lobby.ExtendedBoard;
+            ExtendedTurns = lobby.ExtendedTurns;
             Players.AddRange(lobby.Players);
         }
 
@@ -339,7 +344,14 @@ namespace FriendslopHexGame.Game
             BroadcastLobby();
         }
 
-        void BroadcastLobby() => SendToRemotes(MsgLobby, JsonConvert.SerializeObject(new LobbyInfo { ExtendedBoard = ExtendedBoard, Players = Players }));
+        public void SetExtendedTurns(ExtendedTurnMode mode)
+        {
+            if (!IsHost || Started || !Enum.IsDefined(typeof(ExtendedTurnMode), mode)) return;
+            ExtendedTurns = mode;
+            BroadcastLobby();
+        }
+
+        void BroadcastLobby() => SendToRemotes(MsgLobby, JsonConvert.SerializeObject(new LobbyInfo { ExtendedBoard = ExtendedBoard, ExtendedTurns = ExtendedTurns, Players = Players }));
 
         void OnKey(string json)
         {
@@ -380,7 +392,7 @@ namespace FriendslopHexGame.Game
         {
             if (!CanStart) return false;
             Started = true;
-            Info = new StartInfo { ExtendedBoard = ExtendedBoard };
+            Info = new StartInfo { ExtendedBoard = ExtendedBoard, ExtendedTurns = ExtendedTurns };
             seatKeys = new string[Players.Count];
             SeatConnected = new bool[Players.Count];
             for (int i = 0; i < Players.Count; i++)

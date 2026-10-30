@@ -342,6 +342,8 @@ namespace FriendslopHexGame.Game
             }
             SettingRow(side, ref y, "Board", net.ExtendedBoard ? "Extended · 30 hexes" : "Standard · 19 hexes", false, out _);
             SettingRow(side, ref y, "Seats", $"{count} / {capacity}", false, out _);
+            if (net.ExtendedBoard && SettingRow(side, ref y, "Turns", net.ExtendedTurns == FriendslopHexGame.Core.ExtendedTurnMode.PairedPlayers ? "Paired players" : "Special building", net.IsHost, out int turnStep) && turnStep != 0)
+                net.SetExtendedTurns(net.ExtendedTurns == FriendslopHexGame.Core.ExtendedTurnMode.PairedPlayers ? FriendslopHexGame.Core.ExtendedTurnMode.SpecialBuilding : FriendslopHexGame.Core.ExtendedTurnMode.PairedPlayers);
             if (SettingRow(side, ref y, "Your colour", PieceSets.ColourNames[mySet], true, out int colourStep) && colourStep != 0)
             {
                 for (int i = 1; i <= PieceSets.Count; i++)

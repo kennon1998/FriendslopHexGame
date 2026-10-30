@@ -14,7 +14,7 @@ namespace FriendslopHexGame.Game
         public static bool VSync;
         public static float MasterVolume, MusicVolume, EffectsVolume;
         public static float OrbitSensitivity, ZoomSpeed;
-        public static bool InvertY, ShowHarborTips;
+        public static bool InvertY, ShowHarborTips, TopDownView;
 
         static readonly int[] FrameCaps = { 30, 60, 120, 144, 0 };
         static readonly string[] DisplayModes = { "Fullscreen", "Borderless", "Windowed" };
@@ -44,6 +44,7 @@ namespace FriendslopHexGame.Game
             ZoomSpeed = PlayerPrefs.GetFloat("set.zoom", 1f);
             InvertY = PlayerPrefs.GetInt("set.invert", 0) == 1;
             ShowHarborTips = PlayerPrefs.GetInt("set.harbortips", 1) == 1;
+            TopDownView = PlayerPrefs.GetInt("set.topdown", 0) == 1;
         }
 
         public static void Save()
@@ -60,6 +61,7 @@ namespace FriendslopHexGame.Game
             PlayerPrefs.SetFloat("set.zoom", ZoomSpeed);
             PlayerPrefs.SetInt("set.invert", InvertY ? 1 : 0);
             PlayerPrefs.SetInt("set.harbortips", ShowHarborTips ? 1 : 0);
+            PlayerPrefs.SetInt("set.topdown", TopDownView ? 1 : 0);
             PlayerPrefs.Save();
         }
 
@@ -81,7 +83,7 @@ namespace FriendslopHexGame.Game
 
         public static void ResetDefaults()
         {
-            foreach (var key in new[] { "set.quality", "set.display", "set.res", "set.vsync", "set.fps", "set.vol.master", "set.vol.music", "set.vol.fx", "set.orbit", "set.zoom", "set.invert", "set.harbortips" })
+            foreach (var key in new[] { "set.quality", "set.display", "set.res", "set.vsync", "set.fps", "set.vol.master", "set.vol.music", "set.vol.fx", "set.orbit", "set.zoom", "set.invert", "set.harbortips", "set.topdown" })
                 PlayerPrefs.DeleteKey(key);
             Load();
             Apply();
@@ -129,11 +131,12 @@ namespace FriendslopHexGame.Game
                     Note(ref row, "Music and effects take effect as sounds are added to the game.");
                     break;
                 case Tab.Controls:
+                    changed |= Toggle(ref row, "Top-down view", ref TopDownView);
                     changed |= Slider(ref row, "Orbit sensitivity", ref OrbitSensitivity, 0.25f, 2.5f);
                     changed |= Slider(ref row, "Zoom speed", ref ZoomSpeed, 0.25f, 2.5f);
                     changed |= Toggle(ref row, "Invert camera Y", ref InvertY);
                     changed |= Toggle(ref row, "Harbor hover info", ref ShowHarborTips);
-                    Note(ref row, "Right-drag orbit · Q/E turn · Scroll zoom · Space back to seat · Esc menu");
+                    Note(ref row, "Right-drag / Q/E rotate · Scroll zoom · Space restore view · Esc menu. Top-down keeps the camera overhead.");
                     break;
             }
             if (changed) { Apply(); Save(); }

@@ -14,7 +14,7 @@ namespace FriendslopHexGame.Game
     /// actions and broadcasts the full state after each change. Clients only draw the state they receive and send
     /// their clicks to the host as actions. The HUD shows players, the local hand, dice, the log and the build buttons.
     /// </summary>
-    public sealed class OnlineGame : MonoBehaviour
+    public sealed partial class OnlineGame : MonoBehaviour
     {
         enum Tool { None, Road, Settlement, City }
 
@@ -41,6 +41,7 @@ namespace FriendslopHexGame.Game
         TablePlayers tablePlayers;
         Phase shownPhase = Phase.SetupSettlement;
         int shownCurrent;
+        int shownRoll;
 
         bool IsBotSeat(int seat) => localTest ? seat != mySeat : seat >= 0 && seat < botSeats.Length && botSeats[seat];
 
@@ -80,16 +81,28 @@ namespace FriendslopHexGame.Game
                 var config = new RulesetConfig();
                 // Carry the host's board choice into the game and its serialized rules.
                 config.StandardMaxPlayers = info.ExtendedBoard ? 0 : NetSession.MaxPlayers;
+                config.ExtendedTurns = info.ExtendedTurns;
                 engine = new Engine(Engine.NewGame(config, players, seed), seed ^ 0x5eed);
                 net.ActionReceived += OnRemoteAction;
-                net.PlayerRejoined += client => net.SendStateTo(client, Json(S));
+                net.PlayerRejoined += client => net.SendStateTo(client, JsonForSeat(net.Info.Seats[client]));
                 Show(engine.State);
-                net.BroadcastState(Json(S));
+                PublishState();
             }
             else net.UpdateReceived += json => Show(JsonConvert.DeserializeObject<GameState>(json));
         }
 
         static string Json(GameState s) => JsonConvert.SerializeObject(s);
+
+        string JsonForSeat(int seat)
+        {
+            return Json(S.ForSeat(seat));
+        }
+
+        void PublishState()
+        {
+            foreach (var seat in net.Info.Seats)
+                if (seat.Key != net.LocalClientId) net.SendStateTo(seat.Key, JsonForSeat(seat.Value));
+        }
 
         void Show(GameState s)
         {
@@ -102,11 +115,11 @@ namespace FriendslopHexGame.Game
                 tablePlayers = TablePlayers.Create(board.transform, s, mySeat);
             }
             // The host's engine updates one state object in place, so remember the last phase and roller separately.
-            if (shownPhase == Phase.Roll && s.Phase != Phase.Roll && s.Phase != Phase.GameOver && s.Die1 > 0)
-                // Each screen animates its own throw (only the numbers are shared), so land them on the far side of the
-                // table from this player: the open strip between the board and the room, clear of the HUD.
-                dice.Roll(s.Die1, s.Die2, (CameraRig.SeatSide(Math.Max(0, mySeat), s.Players.Count) + 3) % 6);
+            if (s.RollCount != shownRoll && s.Die1 > 0)
+                // All viewers place the throw in front of the active roller, using the same seat-to-table mapping.
+                dice.Roll(s.Die1, s.Die2, CameraRig.SeatSide(s.PrimaryPlayer, s.Players.Count));
             shownPhase = s.Phase;
+            shownRoll = s.RollCount;
             shownCurrent = s.Current;
             S = s;
             board.Sync(s);
@@ -153,7 +166,7 @@ namespace FriendslopHexGame.Game
                 return;
             }
             Show(engine.State);
-            if (!localTest) net.BroadcastState(Json(S));
+            if (!localTest) PublishState();
             nextBotAction = Time.unscaledTime + 0.45f;
         }
 
@@ -170,6 +183,8 @@ namespace FriendslopHexGame.Game
             if (S == null || board == null) return;
             // Bots: every non-human seat in a local test, and "Add bot" seats in a hosted game (the host plays them).
             bool runsBots = localTest || (net != null && net.IsHost && engine != null);
+            if (runsBots && S.Trade != null && IsBotSeat(S.Trade.To) && Time.unscaledTime >= nextBotAction)
+                Run(S.Trade.To, TestBot.RespondToTrade(S));
             // After a 7, every bot that owes cards discards (it may not be their turn).
             if (runsBots && S.Phase == Phase.Discard && Time.unscaledTime >= nextBotAction)
             {
@@ -350,7 +365,7 @@ namespace FriendslopHexGame.Game
                     targets = Rules.LegalSettlements(S, mySeat);
                     key = "settlement";
                 }
-                else if (S.Phase == Phase.SetupRoad || (S.Phase == Phase.Main && tool == Tool.Road))
+                else if (S.Phase == Phase.SetupRoad || S.Phase == Phase.FreeRoads || (S.Phase == Phase.Main && tool == Tool.Road))
                 {
                     kind = PickKind.Edge;
                     targets = Rules.LegalRoads(S, mySeat);
@@ -399,6 +414,7 @@ namespace FriendslopHexGame.Game
                 return;
             }
             float w = BeginScaled();
+            GUI.enabled = !paused;
             if (Event.current.type == EventType.Layout) hudRects.Clear();
 
             DrawPlayers();
@@ -411,6 +427,7 @@ namespace FriendslopHexGame.Game
                 if (Btn(new Rect(testPanel.x + 8, testPanel.y + 8, 284, 38), "Leave test / back to menu")) Leave();
             }
             if (trading) DrawTrade(w);
+            DrawEconomy(w);
             if (MyTurn && S.Phase == Phase.StealCard) DrawSteal(w);
             if (S.Phase == Phase.Discard && mySeat >= 0 && mySeat < S.DiscardOwed.Length && S.DiscardOwed[mySeat] > 0) DrawDiscard(w);
             DrawHarborTip();
@@ -427,6 +444,7 @@ namespace FriendslopHexGame.Game
                 GUI.Label(r, toast, new GUIStyle(Label) { alignment = TextAnchor.MiddleCenter });
             }
             if (problem != null || S.Phase == Phase.GameOver) DrawEnd(w);
+            GUI.enabled = true;
             if (paused) DrawPause(w);
         }
 
@@ -457,7 +475,7 @@ namespace FriendslopHexGame.Game
                     "Right-drag — orbit the camera",
                     "Q / E — turn the camera",
                     "Mouse wheel — zoom",
-                    "Space — back to your seat view",
+                    "Space — restore your selected camera view",
                     "Hover a harbor — see its trade",
                     "Esc — this menu",
                 };
@@ -494,12 +512,13 @@ namespace FriendslopHexGame.Game
             }
             switch (S.Phase)
             {
+                case Phase.FreeRoads: return $"Place {S.FreeRoadsRemaining} free road(s) on glowing edges";
                 case Phase.SetupSettlement: return "Place a settlement on a glowing corner";
                 case Phase.SetupRoad: return "Place a road next to it";
                 case Phase.Roll: return "Your turn: roll the dice";
-                case Phase.MoveRobber: return "You rolled 7: drag the robber to a new hex";
+                case Phase.MoveRobber: return "Drag the robber to a new hex";
                 case Phase.StealCard: return "Steal a card: pick a player, then a card";
-                default: return tool == Tool.None ? "Build, trade, or end your turn" : $"Click a glowing spot to build a {tool.ToString().ToLower()}";
+                default: return tool == Tool.None ? (S.IsSpecialBuild ? "Special building: build, buy cards, or finish" : S.ExtraWindow > 0 ? "Paired action: build, bank trade, or play a card" : "Build, trade, or end your turn") : $"Click a glowing spot to build a {tool.ToString().ToLower()}";
             }
         }
 
@@ -515,7 +534,7 @@ namespace FriendslopHexGame.Game
                 bool online = Connected(i);
                 string name = p.Name + (i == mySeat ? " (you)" : "") + (online ? "" : " - offline");
                 GUI.Label(new Rect(row.x + 46, row.y + 2, row.width - 130, 28), name, Label);
-                GUI.Label(new Rect(row.x + 46, row.y + 28, row.width - 130, 28), $"{p.VictoryPoints} pts   road {p.RoadLength}{(p.LongestRoad ? "  ★ Longest" : "")}", new GUIStyle(Label) { fontSize = 16 });
+                GUI.Label(new Rect(row.x + 46, row.y + 28, row.width - 130, 28), $"{(i == mySeat || S.Phase == Phase.GameOver ? p.VictoryPoints : p.PublicVictoryPoints)} pts   road {p.RoadLength}{(p.LongestRoad ? "  ★ Longest" : "")}{(p.LargestArmy ? " Army" : "")}", new GUIStyle(Label) { fontSize = 16 });
                 if (i != mySeat) DrawCardBacks(new Rect(row.xMax - 78, row.y + 2, 74, 54), p.CardCount);
                 else GUI.Label(new Rect(row.xMax - 78, row.y, 74, 58), $"{p.CardCount} cards", new GUIStyle(Label) { fontSize = 16, alignment = TextAnchor.MiddleCenter });
             }
@@ -718,7 +737,7 @@ namespace FriendslopHexGame.Game
         /// <summary>
         /// The building-costs card on the right. Buy lights up when you can afford it and have a legal spot; pressing it
         /// picks that piece, so the glowing spots appear and you click one to place it (the cost is paid on placement).
-        /// Development cards are not in the rules yet, so that row stays greyed out.
+        /// Development cards are bought immediately from the fourth row.
         /// </summary>
         void DrawCostsCard(float w, float top)
         {
@@ -738,15 +757,18 @@ namespace FriendslopHexGame.Game
             {
                 var f = BuyButtons[i];
                 var button = new Rect(card.x + f.x * card.width, card.y + f.y * card.height, f.width * card.width, f.height * card.height);
-                bool enabled = i < tools.Length && able[i];
+                bool enabled = i < tools.Length ? able[i] : main && S.DevelopmentCardsRemaining > 0 && Rules.Afford(S.Players[mySeat], S.Rules.DevelopmentCost) == null;
                 if (!enabled)
                 {
                     Box(button, new Color(0.15f, 0.13f, 0.12f, 0.72f));
-                    if (i == 3) GUI.Label(button, "Soon", new GUIStyle(Label) { fontSize = 14, alignment = TextAnchor.MiddleCenter });
                     continue;
                 }
-                if (tool == tools[i]) { Box(new Rect(button.x - 3, button.y - 3, button.width + 6, 3), Color.yellow); Box(new Rect(button.x - 3, button.yMax, button.width + 6, 3), Color.yellow); Box(new Rect(button.x - 3, button.y, 3, button.height), Color.yellow); Box(new Rect(button.xMax, button.y, 3, button.height), Color.yellow); }
-                if (GUI.Button(button, GUIContent.none, GUIStyle.none)) tool = tool == tools[i] ? Tool.None : tools[i];
+                if (i < tools.Length && tool == tools[i]) { Box(new Rect(button.x - 3, button.y - 3, button.width + 6, 3), Color.yellow); Box(new Rect(button.x - 3, button.yMax, button.width + 6, 3), Color.yellow); Box(new Rect(button.x - 3, button.y, 3, button.height), Color.yellow); Box(new Rect(button.xMax, button.y, 3, button.height), Color.yellow); }
+                if (GUI.Button(button, GUIContent.none, GUIStyle.none))
+                {
+                    if (i == 3) Act(GameAction.Of(ActionType.BuyDevelopment));
+                    else tool = tool == tools[i] ? Tool.None : tools[i];
+                }
             }
         }
 
@@ -784,13 +806,13 @@ namespace FriendslopHexGame.Game
                 return;
             }
             // Building is bought from the costs card; this panel keeps trading and ending the turn.
-            if (Btn(new Rect(bx, r.y + 12, 348, 42), trading ? "Close trade" : "Trade with the bank", main)) trading = !trading;
+            if (Btn(new Rect(bx, r.y + 12, 348, 42), trading ? "Close trade" : "Trade with the bank", main && !S.IsSpecialBuild)) trading = !trading;
             if (Btn(new Rect(bx, r.y + 60, 348, 42), "End turn", main))
             {
                 trading = false;
                 Act(GameAction.Of(ActionType.EndTurn));
             }
-            if (!main) trading = false;
+            if (!main || S.IsSpecialBuild) trading = false;
         }
 
         // One card per resource, compressed into a fan as the hand grows.
@@ -950,10 +972,10 @@ namespace FriendslopHexGame.Game
                 GUI.backgroundColor = give == res ? Color.yellow : ResourceColour(res);
                 if (Btn(new Rect(r.x + 70 + 88 * res, r.y + 8, 84, 52), $"{Engine.ResourceNames[res]}\n{rate}:1", me.Cards[res] >= rate)) give = res;
                 GUI.backgroundColor = get == res ? Color.yellow : ResourceColour(res);
-                if (Btn(new Rect(r.x + 70 + 88 * res, r.y + 70, 84, 52), Engine.ResourceNames[res])) get = res;
+                if (Btn(new Rect(r.x + 70 + 88 * res, r.y + 70, 84, 52), $"{Engine.ResourceNames[res]}\nBank: {S.Bank[res]}", S.Bank[res] > 0)) get = res;
                 GUI.backgroundColor = old;
             }
-            bool ok = give >= 0 && get >= 0 && give != get && me.Cards[give] >= Rules.TradeRate(S, mySeat, give);
+            bool ok = give >= 0 && get >= 0 && give != get && S.Bank[get] > 0 && me.Cards[give] >= Rules.TradeRate(S, mySeat, give);
             if (Btn(new Rect(r.x + 70, r.y + 132, 436, 46), "Trade with the bank", ok))
                 Act(new GameAction { Type = ActionType.BankTrade, Give = give, Get = get });
         }

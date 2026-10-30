@@ -27,6 +27,7 @@ namespace FriendslopHexGame.Game
         };
         float seatYaw, seatPitch, seatDistance;
         bool hasSeat, returning;
+        bool extendedSeat, appliedTopDown;
 
         /// <summary>Table side (0-5) for a player seat, spreading the players evenly around the hexagon.</summary>
         public static int SeatSide(int seat, int players)
@@ -39,11 +40,18 @@ namespace FriendslopHexGame.Game
         public void SetSeat(int seat, int players, bool extendedBoard)
         {
             seatYaw = 60f * SeatSide(seat, players);
-            seatPitch = SeatPitch;
-            seatDistance = extendedBoard ? SeatDistanceExtended : SeatDistanceStandard;
+            extendedSeat = extendedBoard;
             hasSeat = true;
+            ApplyView();
+        }
+
+        void ApplyView()
+        {
+            appliedTopDown = GameSettings.TopDownView;
+            seatPitch = appliedTopDown ? 90f : SeatPitch;
+            seatDistance = appliedTopDown ? (extendedSeat ? 31f : 26f) : (extendedSeat ? SeatDistanceExtended : SeatDistanceStandard);
             returning = false;
-            Focus = Quaternion.Euler(0, seatYaw, 0) * new Vector3(0, SeatFocusHeight, -SeatFocusTowardPlayer);
+            Focus = Quaternion.Euler(0, seatYaw, 0) * (appliedTopDown ? new Vector3(0, 0, -1.5f) : new Vector3(0, SeatFocusHeight, -SeatFocusTowardPlayer));
             Yaw = seatYaw;
             Pitch = seatPitch;
             Distance = seatDistance;
@@ -75,6 +83,7 @@ namespace FriendslopHexGame.Game
 
         void LateUpdate()
         {
+            if (hasSeat && appliedTopDown != GameSettings.TopDownView) ApplyView();
             var mouse = Mouse.current;
             var keys = Keyboard.current;
             if (AutoSpin) Yaw += 4f * Time.deltaTime;
@@ -84,7 +93,7 @@ namespace FriendslopHexGame.Game
                 {
                     var d = mouse.delta.ReadValue();
                     Yaw += d.x * 0.25f * GameSettings.OrbitSensitivity;
-                    Pitch = Mathf.Clamp(Pitch - d.y * 0.25f * GameSettings.OrbitSensitivity * (GameSettings.InvertY ? -1 : 1), 25f, 89f);
+                    if (!appliedTopDown) Pitch = Mathf.Clamp(Pitch - d.y * 0.25f * GameSettings.OrbitSensitivity * (GameSettings.InvertY ? -1 : 1), 25f, 89f);
                     returning = false;
                 }
                 if (keys != null)
@@ -97,7 +106,7 @@ namespace FriendslopHexGame.Game
                 if (mouse != null)
                 {
                     float scroll = mouse.scroll.ReadValue().y;
-                    if (Mathf.Abs(scroll) > 0.01f) Distance = Mathf.Clamp(Distance * Mathf.Pow(scroll > 0 ? 0.9f : 1.1f, GameSettings.ZoomSpeed), 5f, 25f);
+                    if (Mathf.Abs(scroll) > 0.01f) Distance = Mathf.Clamp(Distance * Mathf.Pow(scroll > 0 ? 0.9f : 1.1f, GameSettings.ZoomSpeed), 5f, appliedTopDown ? 45f : 25f);
                 }
                 if (returning)
                 {
@@ -112,6 +121,7 @@ namespace FriendslopHexGame.Game
                     }
                 }
             }
+            if (hasSeat && appliedTopDown) Pitch = 90f;
             var rot = Quaternion.Euler(Pitch, Yaw, 0);
             transform.SetPositionAndRotation(Focus + rot * new Vector3(0, 0, -Distance), rot);
         }

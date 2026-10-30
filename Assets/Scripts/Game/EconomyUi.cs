@@ -1,0 +1,117 @@
+using System;
+using System.Linq;
+using FriendslopHexGame.Core;
+using UnityEngine;
+using static FriendslopHexGame.Game.Ui;
+
+namespace FriendslopHexGame.Game
+{
+    public sealed partial class OnlineGame
+    {
+        int economyPage, developmentPick = -1, domesticPartner = -1, monopolyResource;
+        readonly int[] plentyPick = new int[5], domesticGive = new int[5], domesticGet = new int[5];
+        static readonly string[] DevelopmentNames = { "Knight", "Victory point", "Road Building", "Year of Plenty", "Monopoly" };
+        static string Bundle(int[] cards) => string.Join(", ", Enumerable.Range(0, 5).Where(r => cards[r] > 0).Select(r => $"{cards[r]} {Engine.ResourceNames[r]}"));
+
+        void DrawEconomy(float w)
+        {
+            if (mySeat < 0 || S.Phase == Phase.GameOver) return;
+            var bar = Hud(new Rect(16, 40 + 64 * S.Players.Count, 380, 78));
+            if (Btn(new Rect(bar.x + 8, bar.y + 8, 174, 36), "Development cards")) { economyPage = economyPage == 1 ? 0 : 1; developmentPick = -1; trading = false; }
+            if (Btn(new Rect(bar.x + 190, bar.y + 8, 182, 36), "Trade with players", MyTurn && S.Phase == Phase.Main && S.ExtraWindow == 0)) { economyPage = economyPage == 2 ? 0 : 2; trading = false; }
+            GUI.Label(new Rect(bar.x + 8, bar.y + 48, bar.width - 16, 24), $"Deck: {S.DevelopmentCardsRemaining}   Bank L/B/W/G/O: {string.Join(" / ", S.Bank)}", new GUIStyle(Label) { fontSize = 14 });
+            var offer = S.Trade;
+            if (offer != null && offer.To == mySeat)
+            {
+                var r = Hud(new Rect(w / 2 - 350, 150, 700, 240));
+                GUI.Label(new Rect(r.x + 20, r.y + 16, 660, 32), $"Trade offer from {S.Players[offer.From].Name}", Label);
+                GUI.Label(new Rect(r.x + 20, r.y + 60, 660, 34), "You receive: " + Bundle(offer.Give), Label);
+                GUI.Label(new Rect(r.x + 20, r.y + 100, 660, 34), "You give: " + Bundle(offer.Receive), Label);
+                bool can = Enumerable.Range(0, 5).All(k => S.Players[mySeat].Cards[k] >= offer.Receive[k]);
+                if (Btn(new Rect(r.x + 20, r.y + 166, 320, 48), "Accept", can)) Act(new GameAction { Type = ActionType.AcceptTrade, OfferId = offer.Id });
+                if (Btn(new Rect(r.x + 360, r.y + 166, 320, 48), "Decline")) Act(new GameAction { Type = ActionType.RejectTrade, OfferId = offer.Id });
+                return;
+            }
+            if (economyPage == 0) return;
+            var panel = Hud(new Rect(w / 2 - 370, 110, 740, 480));
+            if (Btn(new Rect(panel.xMax - 90, panel.y + 10, 76, 32), "Close")) { economyPage = 0; return; }
+            if (economyPage == 1) DrawDevelopment(panel); else DrawDomestic(panel);
+        }
+
+        void DrawDevelopment(Rect panel)
+        {
+            GUI.Label(new Rect(panel.x + 16, panel.y + 12, 570, 32), "Your development cards", Label);
+            var me = S.Players[mySeat];
+            bool playable = MyTurn && !S.IsSpecialBuild && !S.DevelopmentPlayed && (S.Phase == Phase.Roll || S.Phase == Phase.Main);
+            for (int k = 0; k < 5; k++)
+            {
+                var kind = (DevelopmentKind)k;
+                int count = me.Development.Count(c => c.Kind == kind);
+                int ready = me.Development.FindIndex(c => c.Kind == kind && c.BoughtWindow < S.Turn);
+                var row = new Rect(panel.x + 16, panel.y + 58 + 42 * k, 708, 36);
+                GUI.Label(new Rect(row.x, row.y, 340, 36), $"{DevelopmentNames[k]}: {count}", Label);
+                if (kind == DevelopmentKind.VictoryPoint) GUI.Label(new Rect(row.x + 350, row.y, 350, 36), "Hidden; count automatically to win", new GUIStyle(Label) { fontSize = 15 });
+                else if (Btn(new Rect(row.x + 350, row.y, 350, 36), ready < 0 && count > 0 ? "Available next action window" : "Play", playable && ready >= 0))
+                {
+                    if (kind == DevelopmentKind.YearOfPlenty || kind == DevelopmentKind.Monopoly) { developmentPick = ready; Array.Clear(plentyPick, 0, 5); }
+                    else { Act(GameAction.Of(ActionType.PlayDevelopment, ready)); developmentPick = -1; economyPage = 0; }
+                }
+            }
+            GUI.Label(new Rect(panel.x + 16, panel.y + 274, 380, 30), $"Knights: {me.KnightsPlayed} {(me.LargestArmy ? "(Largest Army +2)" : "(3+ to claim)")}", Label);
+            if (Btn(new Rect(panel.x + 410, panel.y + 272, 314, 36), "Buy (wool + grain + ore)", MyTurn && S.Phase == Phase.Main && S.DevelopmentCardsRemaining > 0 && Rules.Afford(me, S.Rules.DevelopmentCost) == null))
+            { Act(GameAction.Of(ActionType.BuyDevelopment)); developmentPick = -1; }
+            if (developmentPick < 0 || developmentPick >= me.Development.Count) return;
+            var selected = me.Development[developmentPick];
+            if (selected.Kind != DevelopmentKind.YearOfPlenty && selected.Kind != DevelopmentKind.Monopoly) return;
+            bool plenty = selected.Kind == DevelopmentKind.YearOfPlenty;
+            GUI.Label(new Rect(panel.x + 16, panel.y + 310, 708, 30), plenty ? "Choose two available bank resources" : "Take all opponents' cards of one resource", Label);
+            int target = Math.Min(2, S.Bank.Sum());
+            for (int k = 0; k < 5; k++)
+            {
+                var r = new Rect(panel.x + 16 + 142 * k, panel.y + 346, 134, 42);
+                if (Btn(r, plenty ? $"{Engine.ResourceNames[k]}: {plentyPick[k]}" : (monopolyResource == k ? "> " : "") + Engine.ResourceNames[k], !plenty || plentyPick.Sum() < target && plentyPick[k] < S.Bank[k]))
+                { if (plenty) plentyPick[k]++; else monopolyResource = k; }
+            }
+            if (Btn(new Rect(panel.x + 16, panel.y + 412, 210, 42), "Reset choices")) Array.Clear(plentyPick, 0, 5);
+            if (Btn(new Rect(panel.x + 242, panel.y + 412, 482, 42), "Play selected card", playable && (!plenty || plentyPick.Sum() == target)))
+            {
+                Act(new GameAction { Type = ActionType.PlayDevelopment, Target = developmentPick, Get = monopolyResource, Cards = (int[])plentyPick.Clone() });
+                developmentPick = -1;
+                economyPage = 0;
+            }
+        }
+
+        void DrawDomestic(Rect panel)
+        {
+            GUI.Label(new Rect(panel.x + 16, panel.y + 12, 570, 32), "Trade with a player", Label);
+            int[] partners = Enumerable.Range(0, S.Players.Count).Where(p => p != mySeat).ToArray();
+            if (!partners.Contains(domesticPartner)) domesticPartner = partners[0];
+            for (int i = 0; i < partners.Length; i++)
+            {
+                int seat = partners[i]; float width = 708f / partners.Length;
+                if (Btn(new Rect(panel.x + 16 + i * width, panel.y + 58, width - 4, 38), (domesticPartner == seat ? "> " : "") + S.Players[seat].Name)) domesticPartner = seat;
+            }
+            GUI.Label(new Rect(panel.x + 16, panel.y + 110, 708, 28), "Top: you give    Bottom: you receive", Label);
+            for (int k = 0; k < 5; k++)
+            {
+                float x = panel.x + 16 + 142 * k;
+                GUI.Label(new Rect(x, panel.y + 148, 134, 28), Engine.ResourceNames[k], Label);
+                DrawQuantity(new Rect(x, panel.y + 186, 134, 38), domesticGive, k, S.Players[mySeat].Cards[k]);
+                DrawQuantity(new Rect(x, panel.y + 242, 134, 38), domesticGet, k, 24);
+            }
+            bool ready = MyTurn && S.Phase == Phase.Main && S.ExtraWindow == 0 && domesticGive.Sum() > 0 && domesticGet.Sum() > 0
+                && Enumerable.Range(0, 5).All(k => domesticGive[k] <= S.Players[mySeat].Cards[k] && (domesticGive[k] == 0 || domesticGet[k] == 0));
+            GUI.Label(new Rect(panel.x + 16, panel.y + 300, 708, 50), "Both sides must give cards. A resource may appear on only one side.", new GUIStyle(Label) { fontSize = 17, wordWrap = true });
+            if (Btn(new Rect(panel.x + 16, panel.y + 362, 708, 44), "Send offer", ready))
+                Act(new GameAction { Type = ActionType.OfferTrade, Target = domesticPartner, Cards = (int[])domesticGive.Clone(), Receive = (int[])domesticGet.Clone() });
+            if (S.Trade != null && S.Trade.From == mySeat && Btn(new Rect(panel.x + 16, panel.y + 418, 708, 42), "Cancel pending offer")) Act(GameAction.Of(ActionType.CancelTrade));
+        }
+
+        void DrawQuantity(Rect r, int[] values, int k, int maximum)
+        {
+            if (Btn(new Rect(r.x, r.y, 36, r.height), "-", values[k] > 0)) values[k]--;
+            GUI.Label(new Rect(r.x + 40, r.y, 48, r.height), values[k].ToString(), Label);
+            if (Btn(new Rect(r.xMax - 36, r.y, 36, r.height), "+", values[k] < maximum)) values[k]++;
+        }
+    }
+}
