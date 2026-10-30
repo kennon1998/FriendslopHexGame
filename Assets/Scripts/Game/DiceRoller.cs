@@ -139,8 +139,9 @@ namespace FriendslopHexGame.Game
             {
                 var go = new GameObject("Die body");
                 SceneManager.MoveGameObjectToScene(go, simScene);
-                go.AddComponent<BoxCollider>().size = Vector3.one * DieSize;
-                go.GetComponent<BoxCollider>().sharedMaterial = material;
+                var collider = go.AddComponent<BoxCollider>();
+                collider.size = Vector3.one * DieSize;
+                collider.sharedMaterial = material;
                 bodies[i] = go.AddComponent<Rigidbody>();
                 bodies[i].mass = 0.05f;
                 bodies[i].interpolation = RigidbodyInterpolation.None;

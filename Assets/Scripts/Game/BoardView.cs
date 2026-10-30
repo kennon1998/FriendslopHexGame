@@ -33,7 +33,7 @@ namespace FriendslopHexGame.Game
         Pick[] vertexPicks, edgePicks, hexPicks;
         readonly Dictionary<int, (GameObject go, int owner, int level)> buildings = new Dictionary<int, (GameObject, int, int)>();
         readonly Dictionary<int, GameObject> roads = new Dictionary<int, GameObject>();
-        readonly List<GameObject> markers = new List<GameObject>();
+        readonly List<Renderer> markers = new List<Renderer>();
         MaterialPropertyBlock markerBlock;
         Color markerColour;
         GameState drawn;
@@ -166,7 +166,7 @@ namespace FriendslopHexGame.Game
         /// <summary>Marks the given targets and makes them clickable; null or empty clears everything.</summary>
         public void ShowTargets(PickKind kind, IEnumerable<int> targets, Color colour)
         {
-            foreach (var m in markers) Destroy(m);
+            foreach (var marker in markers) Destroy(marker.gameObject);
             markers.Clear();
             foreach (var p in vertexPicks) p.gameObject.SetActive(false);
             foreach (var p in edgePicks) p.gameObject.SetActive(false);
@@ -205,7 +205,7 @@ namespace FriendslopHexGame.Game
                 if (kit != null && kit.Marker != null) r.sharedMaterial = kit.Marker;
                 r.SetPropertyBlock(markerBlock);
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                markers.Add(marker);
+                markers.Add(r);
             }
         }
 
@@ -215,7 +215,7 @@ namespace FriendslopHexGame.Game
             if (markers.Count == 0) return;
             float t = 0.5f + 0.5f * Mathf.Sin(Time.time * 5f);
             markerBlock.SetColor("_BaseColor", Color.Lerp(markerColour, Color.white, t * 0.6f));
-            foreach (var m in markers) m.GetComponent<Renderer>().SetPropertyBlock(markerBlock);
+            foreach (var marker in markers) marker.SetPropertyBlock(markerBlock);
         }
     }
 }
