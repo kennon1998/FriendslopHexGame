@@ -154,14 +154,35 @@ namespace FriendslopHexGame.Game
         {
             if (game != null) return;
             float w = BeginScaled();
-            Box(new Rect(0, 0, w, RefHeight), MenuBackground);
-            Box(new Rect(w / 2 - 260, 60, 520, 80), new Color(0, 0, 0, 0.35f));
-            GUI.Label(new Rect(w / 2 - 260, 60, 520, 80), "Friendslop Hex Game", Title);
+            var kit = ModelKit.Instance;
+            bool lobby = page == Page.Lobby;
+            var screen = new Rect(0, 0, w, RefHeight);
 
-            float panelWidth = Mathf.Min(620, w - 32);
-            var panel = new Rect((w - panelWidth) / 2, 160, panelWidth, page == Page.Lobby ? 710 : 480);
-            Box(panel, Panel);
-            GUILayout.BeginArea(new Rect(panel.x + 24, panel.y + 20, panel.width - 48, panel.height - 40));
+            // Painted backdrops: the main menu art carries its own logo; the lobby is an island board around open water.
+            var backdrop = kit == null ? null : lobby ? kit.LobbyBackground : kit.MenuBackground;
+            if (backdrop != null) GUI.DrawTexture(screen, backdrop, ScaleMode.ScaleAndCrop);
+            else Box(screen, MenuBackground);
+            if (lobby && kit != null && kit.Vignette != null)
+            {
+                var old = GUI.color;
+                GUI.color = new Color(1, 1, 1, 0.6f);
+                GUI.DrawTexture(screen, kit.Vignette, ScaleMode.StretchToFill);
+                GUI.color = old;
+            }
+            if (lobby && kit != null && kit.Title != null)
+                GUI.DrawTexture(new Rect(w / 2 - 240, 8, 480, 144), kit.Title, ScaleMode.ScaleToFit);
+            else if (backdrop == null)
+            {
+                Box(new Rect(w / 2 - 260, 60, 520, 80), new Color(0, 0, 0, 0.35f));
+                GUI.Label(new Rect(w / 2 - 260, 60, 520, 80), "Friendslop Hex Game", Title);
+            }
+
+            // Main menu panel sits below the painted logo; sub-pages grow downward; the lobby panel sits over the water.
+            Rect panel = lobby ? new Rect(w / 2 - 330, 160, 660, 720)
+                : page == Page.Main ? new Rect(w / 2 - 200, 330, 400, 300)
+                : new Rect(w / 2 - 270, 300, 540, 570);
+            MenuBox(panel);
+            GUILayout.BeginArea(new Rect(panel.x + 28, panel.y + 26, panel.width - 56, panel.height - 52));
             if (page == Page.Main) MainPage();
             else if (page == Page.Play) PlayPage();
             else if (page == Page.Join) JoinPage();
@@ -175,12 +196,12 @@ namespace FriendslopHexGame.Game
 
         void MainPage()
         {
-            if (GUILayout.Button("Play", Button, GUILayout.Height(60))) { page = Page.Play; error = null; }
-            GUILayout.Space(12);
-            if (GUILayout.Button("Test", Button, GUILayout.Height(60))) { page = Page.Test; error = null; }
-            GUILayout.Space(12);
+            if (GUILayout.Button("Play", MenuButton, GUILayout.Height(64))) { page = Page.Play; error = null; }
+            GUILayout.Space(18);
+            if (GUILayout.Button("Test", MenuButton, GUILayout.Height(64))) { page = Page.Test; error = null; }
+            GUILayout.Space(18);
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Quit", Button, GUILayout.Height(40))) Application.Quit();
+            if (GUILayout.Button("Quit", MenuButton, GUILayout.Height(48))) Application.Quit();
         }
 
         void TestPage()
@@ -190,13 +211,13 @@ namespace FriendslopHexGame.Game
             playerName = GUILayout.TextField(playerName, 16, Field, GUILayout.Height(40));
             GUILayout.Space(16);
             GUILayout.Label("Players (you + bots)", Label);
-            testPlayers = 3 + GUILayout.SelectionGrid(testPlayers - 3, new[] { "3", "4", "5", "6" }, 4, Button, GUILayout.Height(44));
+            testPlayers = 3 + GUILayout.SelectionGrid(testPlayers - 3, new[] { "3", "4", "5", "6" }, 4, MenuButton, GUILayout.Height(44));
             GUILayout.Space(12);
             GUILayout.Label(testPlayers > 4 ? "Extended board" : "Standard board", Label);
             GUILayout.Label("Offline practice. Bots act every 0.45 seconds. Normal game rules and resources.", Label);
             GUILayout.Space(16);
-            if (GUILayout.Button("Start test", Button, GUILayout.Height(52))) StartTest();
-            if (GUILayout.Button("Back", Button, GUILayout.Height(40))) page = Page.Main;
+            if (GUILayout.Button("Start test", MenuButton, GUILayout.Height(52))) StartTest();
+            if (GUILayout.Button("Back", MenuButton, GUILayout.Height(40))) page = Page.Main;
         }
 
         void PlayPage()
@@ -207,11 +228,11 @@ namespace FriendslopHexGame.Game
             GUILayout.Label("Your name", Label);
             playerName = GUILayout.TextField(playerName, 16, Field, GUILayout.Height(40));
             GUILayout.Space(16);
-            if (GUILayout.Button("Host a game", Button, GUILayout.Height(52))) Host();
+            if (GUILayout.Button("Host a game", MenuButton, GUILayout.Height(52))) Host();
             GUILayout.Space(12);
-            if (GUILayout.Button("Join game", Button, GUILayout.Height(52))) { page = Page.Join; error = null; }
+            if (GUILayout.Button("Join game", MenuButton, GUILayout.Height(52))) { page = Page.Join; error = null; }
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Back", Button, GUILayout.Height(40))) { page = Page.Main; error = null; }
+            if (GUILayout.Button("Back", MenuButton, GUILayout.Height(40))) { page = Page.Main; error = null; }
             GUI.enabled = true;
         }
 
@@ -225,9 +246,9 @@ namespace FriendslopHexGame.Game
             GUILayout.Label("Join code", Label);
             joinCode = GUILayout.TextField(joinCode, 12, Field, GUILayout.Height(48)).ToUpperInvariant();
             GUILayout.Space(12);
-            if (GUILayout.Button("Join host lobby", Button, GUILayout.Height(52))) Join();
+            if (GUILayout.Button("Join host lobby", MenuButton, GUILayout.Height(52))) Join();
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Back", Button, GUILayout.Height(40))) { page = Page.Play; error = null; }
+            if (GUILayout.Button("Back", MenuButton, GUILayout.Height(40))) { page = Page.Play; error = null; }
             GUI.enabled = true;
         }
 
@@ -236,19 +257,19 @@ namespace FriendslopHexGame.Game
             if (net == null) return;
             GUILayout.BeginHorizontal();
             GUILayout.Label($"Join code: <b>{net.JoinCode}</b>", new GUIStyle(Label) { richText = true, fontSize = 26 });
-            if (GUILayout.Button("Copy", Button, GUILayout.Width(90), GUILayout.Height(36))) GUIUtility.systemCopyBuffer = net.JoinCode;
+            if (GUILayout.Button("Copy", MenuButton, GUILayout.Width(90), GUILayout.Height(36))) GUIUtility.systemCopyBuffer = net.JoinCode;
             GUILayout.EndHorizontal();
             GUILayout.Space(10);
 
             GUILayout.Label(net.IsHost ? "Choose game size" : "Game size chosen by host", Label);
             GUILayout.BeginHorizontal();
             GUI.enabled = net.IsHost;
-            if (GUILayout.Toggle(!net.ExtendedBoard, "3–4 PLAYERS", Button, GUILayout.Height(44)) && net.ExtendedBoard && net.IsHost)
+            if (GUILayout.Toggle(!net.ExtendedBoard, "3–4 PLAYERS", MenuButton, GUILayout.Height(44)) && net.ExtendedBoard && net.IsHost)
             {
                 if (net.Players.Count > 4) error = "More than four players are here. Use the 5–6 player game or have players leave first.";
                 else { net.SetBoardMode(false); error = null; }
             }
-            if (GUILayout.Toggle(net.ExtendedBoard, "5–6 PLAYERS", Button, GUILayout.Height(44)) && !net.ExtendedBoard && net.IsHost)
+            if (GUILayout.Toggle(net.ExtendedBoard, "5–6 PLAYERS", MenuButton, GUILayout.Height(44)) && !net.ExtendedBoard && net.IsHost)
             { net.SetBoardMode(true); error = null; }
             GUI.enabled = true;
             GUILayout.EndHorizontal();
@@ -261,8 +282,8 @@ namespace FriendslopHexGame.Game
             foreach (var p in net.Players)
             {
                 GUILayout.BeginHorizontal();
-                var swatch = GUILayoutUtility.GetRect(28, 28, GUILayout.Width(28), GUILayout.Height(28));
-                Box(swatch, PieceSets.Colours[p.PieceSet]);
+                var swatch = GUILayoutUtility.GetRect(34, 34, GUILayout.Width(34), GUILayout.Height(34));
+                Badge(swatch, PieceSets.Colours[p.PieceSet]);
                 bool me = p.ClientId == net.LocalClientId;
                 GUILayout.Label($" {p.Name}{(me ? " (you)" : "")}  -  {PieceSets.Names[p.PieceSet]}", Label);
                 GUILayout.EndHorizontal();
@@ -280,9 +301,9 @@ namespace FriendslopHexGame.Game
                 int s = set;
                 bool taken = net.Players.Exists(p => p.PieceSet == s && p.ClientId != net.LocalClientId);
                 var old = GUI.backgroundColor;
-                GUI.backgroundColor = PieceSets.Colours[s];
+                GUI.backgroundColor = Color.Lerp(Color.white, PieceSets.Colours[s], 0.65f);
                 GUI.enabled = !taken;
-                if (GUILayout.Button(PieceSets.Names[s], Button, GUILayout.Height(40))) net.SetProfile(null, s);
+                if (GUILayout.Button(PieceSets.Names[s], MenuButton, GUILayout.Height(40))) net.SetProfile(null, s);
                 GUI.enabled = true;
                 GUI.backgroundColor = old;
             }
@@ -293,11 +314,11 @@ namespace FriendslopHexGame.Game
             if (net.IsHost)
             {
                 GUI.enabled = net.CanStart;
-                if (GUILayout.Button("Start game", Button, GUILayout.Height(52))) net.StartGame();
+                if (GUILayout.Button("Start game", MenuButton, GUILayout.Height(52))) net.StartGame();
                 GUI.enabled = true;
             }
             else GUILayout.Label("Waiting for the host to start...", Label);
-            if (GUILayout.Button("Leave", Button, GUILayout.Width(120), GUILayout.Height(52))) BackToMain(null);
+            if (GUILayout.Button("Leave", MenuButton, GUILayout.Width(120), GUILayout.Height(52))) BackToMain(null);
             GUILayout.EndHorizontal();
             if (count < minimumPlayers)
                 GUILayout.Label($"Waiting for {minimumPlayers - count} more player(s). Share the join code with friends.", Label);

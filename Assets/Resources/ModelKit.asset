@@ -85,6 +85,10 @@ MonoBehaviour:
     Model: {fileID: 919132149155446097, guid: 90e1eb37f5d45c444a2541da95c5c005, type: 3}
   - Name: SM_Robber_SheepStack
     Model: {fileID: 919132149155446097, guid: 5d1d42f4f389f3a42a23f3017a8365cc, type: 3}
+  - Name: SM_Table_Extended
+    Model: {fileID: 919132149155446097, guid: 2c89e4324394470693fa8d3774239c33, type: 3}
+  - Name: SM_Table_Standard
+    Model: {fileID: 919132149155446097, guid: 34b91e99e81047b9baec95d1e44203ac, type: 3}
   - Name: SM_Token_02
     Model: {fileID: 919132149155446097, guid: 76cc45150b9d3144981ff74dd5f3252e, type: 3}
   - Name: SM_Token_03
@@ -107,4 +111,18 @@ MonoBehaviour:
     Model: {fileID: 919132149155446097, guid: 0a375eea15cec8a4790f877a4e239d0d, type: 3}
   - Name: SM_VertexPad
     Model: {fileID: 919132149155446097, guid: a5d374cef4590424eb487bcae8dd337a, type: 3}
+  - Name: SM_WaterBase_Extended
+    Model: {fileID: 919132149155446097, guid: 01269bef4952489e9e4d637bbc43dd9c, type: 3}
+  - Name: SM_WaterBase_Standard
+    Model: {fileID: 919132149155446097, guid: 14b2e3c7cb9540a5b25c02e67bd102c2, type: 3}
   Marker: {fileID: 2100000, guid: 5846173f85917bd4f82abc4b2fa3bcd6, type: 2}
+  MenuBackground: {fileID: 2800000, guid: 52b5730c55e742ddbe412fe4fa2ba04d, type: 3}
+  LobbyBackground: {fileID: 2800000, guid: 1cadb2390f074cf296eacb478534a41f, type: 3}
+  Title: {fileID: 2800000, guid: 113554aee2b14de8af5e87c4982333d0, type: 3}
+  Panel: {fileID: 2800000, guid: 86c94dd4e0a249f88ca598fe4552cb6e, type: 3}
+  ButtonNormal: {fileID: 2800000, guid: 952082908ae644e59ec25baa85e7155a, type: 3}
+  ButtonHover: {fileID: 2800000, guid: 4c64ab67c1604de1929d157e577a712f, type: 3}
+  ButtonPressed: {fileID: 2800000, guid: d86f7e8a1abd414289a9424d81b6acc0, type: 3}
+  ButtonDisabled: {fileID: 2800000, guid: 97a44aec456047a1941b55167935c264, type: 3}
+  HexBadge: {fileID: 2800000, guid: 1029b8624eb248cb8c5fc22d3d0113a5, type: 3}
+  Vignette: {fileID: 2800000, guid: 480ff3d4d2fb4aadbab174c636b3b81a, type: 3}

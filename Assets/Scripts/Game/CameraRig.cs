@@ -3,13 +3,48 @@ using UnityEngine.InputSystem;
 
 namespace FriendslopHexGame.Game
 {
-    /// <summary>Orbit camera around the board centre: right-drag (or Q/E) turns, scroll zooms, and it can drift on its own for the menu.</summary>
+    /// <summary>
+    /// Orbit camera around the board centre: right-drag (or Q/E) turns, scroll zooms, and it can drift on its own for the menu.
+    /// Each player has a seat at one of the six table sides; Space eases the view back to it.
+    /// </summary>
     public sealed class CameraRig : MonoBehaviour
     {
         public float Yaw = 0f, Pitch = 58f, Distance = 13f;
         public bool AutoSpin;
         public bool LockInput;
         Camera cam;
+
+        // Seat view: tilted down from one side of the hexagon (yaw 0 faces the side toward -Z).
+        const float SeatPitch = 55f, SeatDistanceStandard = 12.5f, SeatDistanceExtended = 14.5f, ReturnSpeed = 8f;
+        static readonly int[][] SeatSides =
+        {
+            new[] { 0 }, new[] { 0, 3 }, new[] { 0, 2, 4 }, new[] { 0, 1, 3, 4 }, new[] { 0, 1, 2, 3, 4 }, new[] { 0, 1, 2, 3, 4, 5 },
+        };
+        float seatYaw, seatPitch, seatDistance;
+        bool hasSeat, returning;
+
+        /// <summary>Table side (0-5) for a player seat, spreading the players evenly around the hexagon.</summary>
+        public static int SeatSide(int seat, int players)
+        {
+            var sides = SeatSides[Mathf.Clamp(players, 1, SeatSides.Length) - 1];
+            return sides[Mathf.Clamp(seat, 0, sides.Length - 1)];
+        }
+
+        /// <summary>Puts the camera at this player's side of the table and remembers it for Space.</summary>
+        public void SetSeat(int seat, int players, bool extendedBoard)
+        {
+            seatYaw = 60f * SeatSide(seat, players);
+            seatPitch = SeatPitch;
+            seatDistance = extendedBoard ? SeatDistanceExtended : SeatDistanceStandard;
+            hasSeat = true;
+            returning = false;
+            Yaw = seatYaw;
+            Pitch = seatPitch;
+            Distance = seatDistance;
+        }
+
+        /// <summary>Eases back to the player's seat (Space does the same).</summary>
+        public void ReturnToSeat() => returning = hasSeat;
 
         public static CameraRig Ensure()
         {
@@ -26,7 +61,7 @@ namespace FriendslopHexGame.Game
             cam.nearClipPlane = 0.1f;
             cam.farClipPlane = 200f;
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.16f, 0.30f, 0.38f);
+            cam.backgroundColor = new Color(0.07f, 0.06f, 0.06f); // dark room around the table
             return rig;
         }
 
@@ -44,16 +79,31 @@ namespace FriendslopHexGame.Game
                     var d = mouse.delta.ReadValue();
                     Yaw += d.x * 0.25f;
                     Pitch = Mathf.Clamp(Pitch - d.y * 0.25f, 25f, 89f);
+                    returning = false;
                 }
                 if (keys != null)
                 {
+                    if (keys.qKey.isPressed || keys.eKey.isPressed) returning = false;
                     if (keys.qKey.isPressed) Yaw -= 70f * Time.deltaTime;
                     if (keys.eKey.isPressed) Yaw += 70f * Time.deltaTime;
+                    if (keys.spaceKey.wasPressedThisFrame) ReturnToSeat();
                 }
                 if (mouse != null)
                 {
                     float scroll = mouse.scroll.ReadValue().y;
                     if (Mathf.Abs(scroll) > 0.01f) Distance = Mathf.Clamp(Distance * (scroll > 0 ? 0.9f : 1.1f), 5f, 25f);
+                }
+                if (returning)
+                {
+                    float t = 1f - Mathf.Exp(-ReturnSpeed * Time.deltaTime);
+                    Yaw = Mathf.LerpAngle(Yaw, seatYaw, t);
+                    Pitch = Mathf.Lerp(Pitch, seatPitch, t);
+                    Distance = Mathf.Lerp(Distance, seatDistance, t);
+                    if (Mathf.Abs(Mathf.DeltaAngle(Yaw, seatYaw)) < 0.05f && Mathf.Abs(Pitch - seatPitch) < 0.05f && Mathf.Abs(Distance - seatDistance) < 0.01f)
+                    {
+                        Yaw = seatYaw; Pitch = seatPitch; Distance = seatDistance;
+                        returning = false;
+                    }
                 }
             }
             var rot = Quaternion.Euler(Pitch, Yaw, 0);

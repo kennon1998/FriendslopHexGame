@@ -51,7 +51,10 @@ namespace FriendslopHexGame.Game
             var boardRoot = new GameObject("Board").transform;
             boardRoot.SetParent(transform, false);
 
-            Spawn(s.Board.Rows.Length > 5 ? "SM_Frame_Extended" : "SM_Frame_Standard", Vector3.zero, Quaternion.identity, boardRoot);
+            // The table's tray is cut to the board outline with its top at y = 0, so both sit at the origin.
+            bool extended = s.Board.Rows.Length > 5;
+            Spawn(extended ? "SM_Table_Extended" : "SM_Table_Standard", Vector3.zero, Quaternion.identity, boardRoot);
+            Spawn(extended ? "SM_WaterBase_Extended" : "SM_WaterBase_Standard", Vector3.zero, Quaternion.identity, boardRoot);
 
             hexPicks = new Pick[topo.Hexes.Count];
             for (int h = 0; h < topo.Hexes.Count; h++)
@@ -182,7 +185,8 @@ namespace FriendslopHexGame.Game
                 {
                     case PickKind.Vertex:
                         bool city = drawn != null && drawn.VertexOwner[id] >= 0;
-                        marker.transform.SetPositionAndRotation(t.position + Vector3.up * (city ? 0.25f : 0.02f), Quaternion.identity);
+                        // Settlements stand 0.39 above the pad, so the upgrade marker floats just over the roof.
+                        marker.transform.SetPositionAndRotation(t.position + Vector3.up * (city ? 0.45f : 0.02f), Quaternion.identity);
                         marker.transform.localScale = new Vector3(0.2f, 0.02f, 0.2f);
                         break;
                     case PickKind.Edge:

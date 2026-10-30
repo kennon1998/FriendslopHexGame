@@ -22,6 +22,15 @@ namespace FriendslopHexGame.Game
         /// <summary>Material for highlight markers (an unlit material whose _BaseColor gets tinted).</summary>
         public Material Marker;
 
+        [Header("Menu and lobby art (Assets/Art/Textures/UI)")]
+        public Texture2D MenuBackground;
+        public Texture2D LobbyBackground;
+        public Texture2D Title;
+        public Texture2D Panel;
+        public Texture2D ButtonNormal, ButtonHover, ButtonPressed, ButtonDisabled;
+        public Texture2D HexBadge;
+        public Texture2D Vignette;
+
         Dictionary<string, GameObject> byName;
         static ModelKit instance;
 
@@ -49,8 +58,8 @@ namespace FriendslopHexGame.Game
         /// <summary>UI colours close to each set's player material.</summary>
         public static readonly Color[] Colours =
         {
-            new Color(0.80f, 0.16f, 0.14f), new Color(0.16f, 0.36f, 0.80f), new Color(0.95f, 0.80f, 0.20f),
-            new Color(0.93f, 0.93f, 0.90f), new Color(0.95f, 0.52f, 0.14f), new Color(0.22f, 0.62f, 0.26f),
+            new Color(0.92f, 0.09f, 0.07f), new Color(0.08f, 0.33f, 0.95f), new Color(1.00f, 0.85f, 0.04f),
+            new Color(0.97f, 0.97f, 0.95f), new Color(1.00f, 0.46f, 0.04f), new Color(0.10f, 0.72f, 0.26f),
         };
 
         public static int Count => Names.Length;

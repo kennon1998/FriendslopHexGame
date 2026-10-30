@@ -38,9 +38,8 @@ namespace FriendslopHexGame.Game
         {
             localTest = true;
             rig = cameraRig;
-            rig.Pitch = 58f;
-            rig.Distance = playerCount > 4 ? 15f : 13f;
             mySeat = 0;
+            rig.SetSeat(mySeat, playerCount, playerCount > 4);
             var players = Enumerable.Range(0, playerCount)
                 .Select(i => (i == 0 ? playerName : "Bot " + i, i)).ToList();
             int seed = Environment.TickCount;
@@ -58,9 +57,8 @@ namespace FriendslopHexGame.Game
         {
             net = session;
             rig = cameraRig;
-            rig.Pitch = 58f;
-            rig.Distance = info.ExtendedBoard ? 15f : 13f;
             mySeat = net.LocalSeat;
+            rig.SetSeat(Mathf.Max(0, mySeat), info.Names.Count, info.ExtendedBoard);
             net.ErrorReceived += Toast;
             net.Disconnected += message => problem = message;
             if (net.IsHost)
@@ -307,16 +305,12 @@ namespace FriendslopHexGame.Game
 
         void DrawBar(float w)
         {
-            var r = Hud(new Rect(w / 2 - 480, RefHeight - 130, 960, 114));
+            var r = new Rect(w / 2 - 480, RefHeight - 130, 960, 114);
+            Hud(new Rect(r.x + 396, r.y, 564, r.height));
             if (mySeat < 0) return;
             var me = S.Players[mySeat];
 
-            // Hand
-            for (int res = 0; res < RulesetConfig.ResourceCount; res++)
-            {
-                var card = new Rect(r.x + 12 + 76 * res, r.y + 12, 68, 90);
-                DrawResourceCard(card, res, me.Cards[res]);
-            }
+            DrawHand(new Rect(r.x, RefHeight - 210, 390, 194), me);
 
             // Dice
             var dice = new Rect(r.x + 404, r.y + 12, 120, 90);
@@ -342,12 +336,54 @@ namespace FriendslopHexGame.Game
             if (!main) trading = false;
         }
 
+        // One card per resource, compressed into a fan as the hand grows.
+        void DrawHand(Rect area, PlayerState player)
+        {
+            hudRects.Add(area);
+            var caption = new GUIStyle(Label) { fontSize = 16, alignment = TextAnchor.MiddleCenter };
+            GUI.Label(new Rect(area.x, area.y - 22, area.width, 24), $"YOUR HAND / {player.CardCount} cards", caption);
+            if (player.CardCount == 0)
+            {
+                GUI.Label(area, "No resource cards yet", caption);
+                return;
+            }
+            const float width = 88, height = 126;
+            int count = player.CardCount;
+            float step = count > 1 ? Mathf.Min(52, (area.width - width - 24) / (count - 1)) : 0;
+            float start = area.center.x - (width + step * (count - 1)) / 2;
+            var rects = new Rect[count];
+            var resources = new int[count];
+            var angles = new float[count];
+            int hovered = -1, index = 0;
+            var mouse = Mouse.current;
+            Vector2 pointer = mouse == null ? new Vector2(-10000, -10000) :
+                ToGui(new Vector2(mouse.position.ReadValue().x, Screen.height - mouse.position.ReadValue().y));
+            for (int resource = 0; resource < RulesetConfig.ResourceCount; resource++)
+                for (int copy = 0; copy < player.Cards[resource]; copy++, index++)
+                {
+                    float fan = count == 1 ? 0 : 2f * index / (count - 1) - 1;
+                    rects[index] = new Rect(start + step * index, area.y + 30 + 18 * fan * fan, width, height);
+                    resources[index] = resource;
+                    angles[index] = fan * 10;
+                    Vector2 local = (Vector2)(Quaternion.Euler(0, 0, -angles[index]) * (Vector3)(pointer - rects[index].center)) + rects[index].center;
+                    if (rects[index].Contains(local)) hovered = index;
+                }
+            for (int i = 0; i < count; i++)
+                if (i != hovered) DrawResourceCard(rects[i], resources[i], angles[i], false);
+            if (hovered >= 0)
+            {
+                var raised = rects[hovered];
+                raised.y -= 24;
+                DrawResourceCard(raised, resources[hovered], 0, true);
+            }
+        }
+
         // Resource order matches Engine.ResourceNames and the serialized player hand.
         static readonly string[] CardArtNames = { "lumber", "brick", "wool", "grain", "ore" };
         readonly Texture2D[] cardArt = new Texture2D[RulesetConfig.ResourceCount];
         bool cardArtLoaded;
 
-        void DrawResourceCard(Rect rect, int resource, int count)
+        void DrawResourceCard(Rect card, int resource, float angle, bool raised)
         {
             if (!cardArtLoaded)
             {
@@ -355,24 +391,30 @@ namespace FriendslopHexGame.Game
                     cardArt[i] = Resources.Load<Texture2D>("Cards/" + CardArtNames[i]);
                 cardArtLoaded = true;
             }
-
-            Box(rect, ResourceColour(resource));
+            var matrix = GUI.matrix;
+            GUIUtility.RotateAroundPivot(angle, card.center);
+            Box(new Rect(card.x + 4, card.y + 5, card.width, card.height), new Color(0, 0, 0, 0.35f));
+            Box(card, raised ? Color.white : new Color(0.93f, 0.87f, 0.72f));
+            var inner = new Rect(card.x + 4, card.y + 4, card.width - 8, card.height - 8);
+            Box(inner, ResourceColour(resource));
+            var small = new GUIStyle(Label) { fontSize = 13, fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(0.12f, 0.13f, 0.10f) } };
             var art = cardArt[resource];
-            if (art != null) GUI.DrawTexture(rect, art, ScaleMode.ScaleToFit, true);
-
-            var badge = new Rect(rect.xMax - 36, rect.y + 2, 34, 30);
-            Box(badge, new Color(0.08f, 0.06f, 0.04f, 0.92f));
-            GUI.Label(badge, count.ToString(), new GUIStyle(Label)
+            if (art != null)
             {
-                fontSize = 23, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter
-            });
-
-            var caption = new Rect(rect.x, rect.yMax - 22, rect.width, 22);
-            Box(caption, new Color(0.08f, 0.06f, 0.04f, 0.92f));
-            GUI.Label(caption, Engine.ResourceNames[resource], new GUIStyle(Label)
+                GUI.DrawTexture(inner, art, ScaleMode.ScaleAndCrop, true);
+                var caption = new Rect(inner.x, inner.yMax - 22, inner.width, 22);
+                Box(caption, new Color(0.08f, 0.06f, 0.04f, 0.85f));
+                GUI.Label(caption, Engine.ResourceNames[resource], new GUIStyle(Label) { fontSize = 13, alignment = TextAnchor.MiddleCenter });
+            }
+            else
             {
-                fontSize = 14, alignment = TextAnchor.MiddleCenter
-            });
+                GUI.Label(new Rect(card.x + 5, card.y + 5, 22, 24), Engine.ResourceNames[resource].Substring(0, 1), small);
+                Box(new Rect(card.x + 12, card.y + 32, card.width - 24, 54), new Color(1, 1, 1, 0.22f));
+                GUI.Label(new Rect(card.x + 12, card.y + 32, card.width - 24, 54), Engine.ResourceNames[resource].ToUpperInvariant(), small);
+                GUI.Label(new Rect(card.x + 4, card.y + 91, card.width - 8, 27), Engine.ResourceNames[resource], small);
+            }
+            GUI.matrix = matrix;
         }
 
         void ToolButton(Rect r, string text, Tool which, bool enabled)

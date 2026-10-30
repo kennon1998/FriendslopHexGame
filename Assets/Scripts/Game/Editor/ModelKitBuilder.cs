@@ -5,11 +5,12 @@ using UnityEngine;
 
 namespace FriendslopHexGame.Game.Editor
 {
-    /// <summary>Fills Resources/ModelKit with every FBX in Assets/Art/Tiles.</summary>
+    /// <summary>Fills Resources/ModelKit with every FBX in Assets/Art/Tiles and the menu textures in Assets/Art/Textures/UI.</summary>
     public static class ModelKitBuilder
     {
         const string KitPath = "Assets/Resources/ModelKit.asset";
         const string ModelFolder = "Assets/Art/Tiles";
+        const string UiFolder = "Assets/Art/Textures/UI";
 
         [MenuItem("Tools/Friendslop Hex Game/Rebuild Model Kit")]
         public static void Rebuild()
@@ -28,6 +29,17 @@ namespace FriendslopHexGame.Game.Editor
                 .Select(p => new ModelKit.Entry { Name = Path.GetFileNameWithoutExtension(p), Model = AssetDatabase.LoadAssetAtPath<GameObject>(p) })
                 .ToList();
             kit.Marker = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Materials/M_Outline.mat");
+            Texture2D UiTexture(string name) => AssetDatabase.LoadAssetAtPath<Texture2D>($"{UiFolder}/{name}.png");
+            kit.MenuBackground = UiTexture("T_UI_MenuBackground");
+            kit.LobbyBackground = UiTexture("T_UI_LobbyBackground");
+            kit.Title = UiTexture("T_UI_Title");
+            kit.Panel = UiTexture("T_UI_Panel");
+            kit.ButtonNormal = UiTexture("T_UI_Button_Normal");
+            kit.ButtonHover = UiTexture("T_UI_Button_Hover");
+            kit.ButtonPressed = UiTexture("T_UI_Button_Pressed");
+            kit.ButtonDisabled = UiTexture("T_UI_Button_Disabled");
+            kit.HexBadge = UiTexture("T_UI_HexBadge");
+            kit.Vignette = UiTexture("T_UI_Vignette");
             EditorUtility.SetDirty(kit);
             AssetDatabase.SaveAssets();
             Debug.Log($"Model kit: {kit.Models.Count} models.");

@@ -36,6 +36,70 @@ namespace FriendslopHexGame.Game
         public static GUIStyle Button => button ??= new GUIStyle(GUI.skin.button) { fontSize = 20 };
         public static GUIStyle Field => field ??= new GUIStyle(GUI.skin.textField) { fontSize = 22, alignment = TextAnchor.MiddleLeft };
 
+        // ---- menu and lobby skin (textures from the model kit; flat fallbacks if they are missing) ----
+
+        public static readonly Color Cream = new Color(0.97f, 0.92f, 0.80f);
+        static GUIStyle menuPanel, menuButton;
+
+        public static GUIStyle MenuPanel
+        {
+            get
+            {
+                if (menuPanel == null)
+                {
+                    var kit = ModelKit.Instance;
+                    menuPanel = new GUIStyle { border = new RectOffset(40, 40, 40, 40) };
+                    menuPanel.normal.background = kit != null ? kit.Panel : null;
+                }
+                return menuPanel;
+            }
+        }
+
+        public static GUIStyle MenuButton
+        {
+            get
+            {
+                if (menuButton == null)
+                {
+                    var kit = ModelKit.Instance;
+                    menuButton = new GUIStyle(Button) { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+                    if (kit != null && kit.ButtonNormal != null)
+                    {
+                        menuButton.border = new RectOffset(26, 26, 26, 26);
+                        menuButton.normal.background = kit.ButtonNormal;
+                        menuButton.hover.background = kit.ButtonHover;
+                        menuButton.active.background = kit.ButtonPressed;
+                        menuButton.focused.background = kit.ButtonNormal;
+                        menuButton.onNormal.background = kit.ButtonPressed;   // selected toggles
+                        menuButton.onHover.background = kit.ButtonPressed;
+                        menuButton.onActive.background = kit.ButtonPressed;
+                        foreach (var state in new[] { menuButton.normal, menuButton.hover, menuButton.active, menuButton.focused,
+                                                      menuButton.onNormal, menuButton.onHover, menuButton.onActive })
+                            state.textColor = Cream;
+                    }
+                }
+                return menuButton;
+            }
+        }
+
+        /// <summary>Walnut menu panel, or the flat panel colour if the texture is missing.</summary>
+        public static void MenuBox(Rect r)
+        {
+            if (MenuPanel.normal.background != null) GUI.Box(r, GUIContent.none, MenuPanel);
+            else Box(r, Panel);
+        }
+
+        /// <summary>Player-colour hex badge (falls back to a square swatch).</summary>
+        public static void Badge(Rect r, Color colour)
+        {
+            var kit = ModelKit.Instance;
+            if (kit == null || kit.HexBadge == null) { Box(r, colour); return; }
+            var old = GUI.color;
+            GUI.color = colour;
+            GUI.DrawTexture(r, kit.HexBadge, ScaleMode.ScaleToFit, true);
+            GUI.color = old;
+        }
+
         public static bool Btn(Rect r, string text, bool enabled = true)
         {
             bool was = GUI.enabled;
