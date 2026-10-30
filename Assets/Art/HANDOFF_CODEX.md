@@ -79,6 +79,16 @@ Tested: 12/12 EditMode. Live: robber drag driven by Input System mouse events (p
 - `OnlineGame.ShowHand` now uses that rigged hand for the robber drag. The Animator is disabled, and `GrabPose` bone deltas curl the fingers into a pinch (fingers curl with −X; the back of the hand is +Y, fingers −Z, wrist +Z). The hand is scaled 0.9, and the fingertip centre is placed on the robber's head. Falls back to `SM_HandGrab` if the pack is missing.
 - `T_UI_HandBack` / `T_UI_HandThumb` were re-rendered from the same rigged hand in a card-holding pose (palm forward, thumb folded across). The thumb layer keeps only triangles weighted to the thumb bones. Drawn at 270×270 behind and in front of the fan.
 
+### Round 5 (2026-10-30): three hands, skin tones, two-handed card hold
+- `OnlineGame.SkinTones` gives one tint per seat, applied to the card-holding hands and to the third (grab) hand.
+- **Three hands.** On a robber turn, pressing on the robber runs this sequence (`cardsDown` / `reach`, 0.25 s and 0.3 s each, frame step capped at 1/30 s):
+  1. both card hands and the fan drop below the screen;
+  2. the third hand (`PlaceHand`, the Simple Hands rig, scale 1.4) reaches in from below the camera and grips the robber, which only follows the cursor once gripped;
+  3. on release the robber is set down;
+  4. the third hand pulls back;
+  5. the card hands rise again.
+- **Card hold.** `DrawHolders` draws the left hand (mirrored, thumb inward) on the leftmost card and the right hand on the rightmost. Each turns with its card and is 1.75× the card-width fit. The fingers line up with the card's outer edge and run behind the neighbouring cards, so none poke past the fan. The fan now sits at `RefHeight - 330`.
+
 ## Unchanged (no code impact)
 - Placement heights: `PlateTop 0.226`, `TokenFace 0.343`, `PadTop 0.215`, `LaneFloor 0.151`. All pivots are bottom-centre.
 - Roads are still about 0.66 long and at most 0.31 wide, which fits the lane.

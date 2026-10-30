@@ -195,52 +195,68 @@ namespace FriendslopHexGame.Game
 
         // ---- robber drag and drop, carried by the grab hand ----
 
-        const float PlateTop = 0.226f, RobberLift = 0.45f, RobberHead = 0.43f, HandLinger = 0.35f;
+        const float PlateTop = 0.226f, RobberLift = 0.45f, RobberHead = 0.43f;
+        /// <summary>Seconds for the card hands to drop / rise, and for the third hand to reach / pull back.</summary>
+        const float CardsMoveTime = 0.25f, ReachTime = 0.3f;
         bool draggingRobber;
         Transform grabHand;
-        float handHideAt = -1;
+        /// <summary>0 = card hands up holding the fan, 1 = lowered below the screen.</summary>
+        float cardsDown;
+        /// <summary>0 = third hand pulled back out of view, 1 = gripping the robber.</summary>
+        float reach;
 
         /// <summary>
-        /// On a robber turn, pressing on the robber picks it up with the hand; it follows the cursor over the table and
-        /// is dropped on the hex under the cursor (an illegal drop snaps it back). Returns true while the drag owns the mouse.
+        /// Everyone has three hands. On a robber turn, pressing on the robber: the two card hands drop below the screen,
+        /// the third hand reaches in and grabs the robber, which then follows the cursor and is set down on the hex under it
+        /// (an illegal drop snaps back). The third hand then pulls back and the card hands rise again.
+        /// Returns true while the drag owns the mouse.
         /// </summary>
         bool UpdateRobberDrag(Mouse mouse)
         {
             var robber = board.Robber;
             if (robber == null) return false;
-            if (handHideAt > 0 && Time.time >= handHideAt)
-            {
-                handHideAt = -1;
-                if (grabHand != null) grabHand.gameObject.SetActive(false);
-            }
             Vector2 pointer = mouse.position.ReadValue();
-            if (!draggingRobber)
+            if (!draggingRobber && MyTurn && S.Phase == Phase.MoveRobber && mouse.leftButton.wasPressedThisFrame && !OverHud(pointer))
             {
-                if (!MyTurn || S.Phase != Phase.MoveRobber || !mouse.leftButton.wasPressedThisFrame || OverHud(pointer)) return false;
                 var body = rig.Camera.WorldToScreenPoint(robber.position + Vector3.up * RobberHead * 0.6f);
-                if (body.z < 0 || Vector2.Distance(body, pointer) > Screen.height * 0.06f) return false;   // not on the robber: a normal click
-                draggingRobber = true;
+                if (body.z > 0 && Vector2.Distance(body, pointer) <= Screen.height * 0.06f) draggingRobber = true;
             }
-            var ray = rig.Camera.ScreenPointToRay(pointer);
-            if (new Plane(Vector3.up, Vector3.up * PlateTop).Raycast(ray, out float distance))
-                robber.position = ray.GetPoint(distance) + Vector3.up * RobberLift;
-            ShowHand(robber);
-            if (!mouse.leftButton.isPressed)
+
+            // Sequence: cards down, then reach in; on release reach out, then cards up.
+            float dt = Mathf.Min(Time.deltaTime, 1f / 30);   // a hitch never skips the motion
+            if (draggingRobber)
             {
-                draggingRobber = false;
-                handHideAt = Time.time + HandLinger;
-                int target = -1;
-                foreach (var hit in Physics.RaycastAll(ray, 100f).OrderBy(h => h.distance))
-                {
-                    var pick = hit.collider.GetComponent<Pick>();
-                    if (pick != null && pick.Kind == PickKind.Hex) { target = pick.Id; break; }
-                }
-                if (target >= 0 && target != S.Robber) Act(GameAction.Of(ActionType.MoveRobber, target));
-                board.Sync(S);   // set it down on the new hex, or back where it was
-                ShowHand(robber);   // hand lets go on the spot, then disappears
-                handHideAt = Time.time + HandLinger;
+                cardsDown = Mathf.MoveTowards(cardsDown, 1, dt / CardsMoveTime);
+                if (cardsDown >= 1) reach = Mathf.MoveTowards(reach, 1, dt / ReachTime);
             }
-            return true;
+            else
+            {
+                reach = Mathf.MoveTowards(reach, 0, dt / ReachTime);
+                if (reach <= 0) cardsDown = Mathf.MoveTowards(cardsDown, 0, dt / CardsMoveTime);
+            }
+
+            if (draggingRobber)
+            {
+                bool holding = reach >= 1;   // the robber only moves once the hand has it
+                var ray = rig.Camera.ScreenPointToRay(pointer);
+                if (holding && new Plane(Vector3.up, Vector3.up * PlateTop).Raycast(ray, out float distance))
+                    robber.position = ray.GetPoint(distance) + Vector3.up * RobberLift;
+                if (!mouse.leftButton.isPressed)
+                {
+                    draggingRobber = false;
+                    int target = -1;
+                    if (holding)
+                        foreach (var hit in Physics.RaycastAll(ray, 100f).OrderBy(h => h.distance))
+                        {
+                            var pick = hit.collider.GetComponent<Pick>();
+                            if (pick != null && pick.Kind == PickKind.Hex) { target = pick.Id; break; }
+                        }
+                    if (target >= 0 && target != S.Robber) Act(GameAction.Of(ActionType.MoveRobber, target));
+                    board.Sync(S);   // set it down on the new hex, or back where it was
+                }
+            }
+            PlaceHand(robber);
+            return draggingRobber;
         }
 
         /// <summary>
@@ -255,12 +271,18 @@ namespace FriendslopHexGame.Game
             ("LittleFinger", new Vector3(-48, 0, 0)), ("Little2", new Vector3(-55, 0, 0)), ("Little3", new Vector3(-35, 0, 0)),
             ("Thumb", new Vector3(-40, 0, 0)), ("Thumb2", new Vector3(-30, 0, 0)),
         };
-        const float GrabHandScale = 0.9f;
+        const float GrabHandScale = 1.4f;
         /// <summary>Where the fingertips meet, in the hand's local space (the robber's head goes here).</summary>
         Vector3 gripLocal;
 
-        void ShowHand(Transform robber)
+        /// <summary>Third hand: hidden when pulled back; otherwise slides in from below the viewer toward the robber's head.</summary>
+        void PlaceHand(Transform robber)
         {
+            if (reach <= 0)
+            {
+                if (grabHand != null) grabHand.gameObject.SetActive(false);
+                return;
+            }
             if (grabHand == null)
             {
                 var kit = ModelKit.Instance;
@@ -284,13 +306,16 @@ namespace FriendslopHexGame.Game
                     gripLocal = Vector3.zero;
                 }
                 grabHand.name = "Grab hand";
+                // This player's skin tone (per-instance material, so other hands keep theirs).
+                foreach (var r in grabHand.GetComponentsInChildren<Renderer>())
+                    if (r.material.HasProperty("_BaseColor")) r.material.SetColor("_BaseColor", r.material.GetColor("_BaseColor") * MySkin);
             }
-            handHideAt = -1;
             grabHand.gameObject.SetActive(true);
             // The wrist points along +Z; turn it so the arm reaches in from the player's side, fingertips around the robber's head.
-            var turn = Quaternion.Euler(0, rig.Yaw + 180f, 0);
-            grabHand.rotation = turn;
-            grabHand.position = robber.position + Vector3.up * RobberHead - grabHand.TransformVector(gripLocal);
+            grabHand.rotation = Quaternion.Euler(0, rig.Yaw + 180f, 0);
+            var grip = robber.position + Vector3.up * RobberHead - grabHand.TransformVector(gripLocal);
+            var away = Vector3.Lerp(grip, rig.Camera.transform.position, 0.75f) + Vector3.down * 4f;   // below and in front of the camera, out of view
+            grabHand.position = Vector3.Lerp(away, grip, Mathf.SmoothStep(0, 1, reach));
         }
 
         /// <summary>Which spots to mark: forced by setup and the robber, otherwise the chosen build tool.</summary>
@@ -433,7 +458,9 @@ namespace FriendslopHexGame.Game
             if (mySeat < 0) return;
             var me = S.Players[mySeat];
 
-            DrawHand(new Rect(w / 2 - 300, RefHeight - 262, 600, 250), me);
+            // The card hands (and the cards) drop below the screen while the third hand moves the robber.
+            float lowered = Mathf.SmoothStep(0, 1, cardsDown) * 420;
+            if (lowered < 400) DrawHand(new Rect(w / 2 - 300, RefHeight - 330 + lowered, 600, 250), me);   // high enough that both holding hands show
 
             // Dice
             var dice = new Rect(r.x + 8, r.y + 12, 100, 90);
@@ -491,13 +518,13 @@ namespace FriendslopHexGame.Game
                     Vector2 local = (Vector2)(Quaternion.Euler(0, 0, -angles[index]) * (Vector3)(pointer - rects[index].center)) + rects[index].center;
                     if (rects[index].Contains(local)) hovered = index;
                 }
-            // A hand holds the fan: palm and fingers behind the cards, thumb across the front.
+            // Two hands hold the fan from below, in this player's skin tone: palms and fingers behind the cards,
+            // thumbs pressing on the front. The right hand is the left one mirrored.
             var kit = ModelKit.Instance;
-            var handRect = new Rect(area.center.x - 135, area.y + 40, 270, 270);   // palm behind the lower fan, thumb over the cards
-            if (kit != null && kit.HandBack != null) GUI.DrawTexture(handRect, kit.HandBack, ScaleMode.ScaleToFit);
+            DrawHolders(kit != null ? kit.HandBack : null, rects, angles, hovered);
             for (int i = 0; i < count; i++)
                 if (i != hovered) DrawResourceCard(rects[i], resources[i], angles[i], false);
-            if (kit != null && kit.HandThumb != null) GUI.DrawTexture(handRect, kit.HandThumb, ScaleMode.ScaleToFit);
+            DrawHolders(kit != null ? kit.HandThumb : null, rects, angles, hovered);
             if (hovered >= 0)
             {
                 var raised = rects[hovered];
@@ -506,6 +533,48 @@ namespace FriendslopHexGame.Game
             }
         }
 
+        /// <summary>Skin tone per seat, as a tint over the hand texture (white = the texture's own light skin).</summary>
+        public static readonly Color[] SkinTones =
+        {
+            new Color(1.00f, 1.00f, 1.00f), new Color(0.80f, 0.66f, 0.56f), new Color(0.93f, 0.84f, 0.76f),
+            new Color(0.55f, 0.42f, 0.33f), new Color(0.68f, 0.54f, 0.43f), new Color(0.38f, 0.28f, 0.22f),
+        };
+        Color MySkin => SkinTones[Mathf.Max(0, mySeat) % SkinTones.Length];
+
+        // Measured from the 600×600 hand render (fractions): the fingers span u 0.39–0.71 and start at v 0.22;
+        // the palm and wrist run down to v 0.86. Each hand is sized so its fingers fit inside the card it holds.
+        const float FingerCentreU = 0.55f, FingerWidthU = 0.32f, FingerTopV = 0.22f, FingerInset = 8, FingerTop = 26, HandScale = 1.75f;
+
+        /// <summary>
+        /// Left hand (mirrored) on the leftmost card, right hand on the rightmost, thumbs pointing in toward the fan, each turned with its card. Fingers
+        /// stay behind and inside that card; only the palm and wrist show below it, and the thumbs (front layer) press on it.
+        /// </summary>
+        void DrawHolders(Texture2D layer, Rect[] rects, float[] angles, int hovered)
+        {
+            if (layer == null || rects.Length == 0) return;
+            var old = GUI.color;
+            GUI.color = MySkin;
+            var matrix = GUI.matrix;
+            int last = rects.Length - 1;
+            for (int side = 0; side < (last > 0 ? 2 : 1); side++)
+            {
+                bool right = side == 1;
+                int index = right ? last : 0;
+                var card = rects[index];
+                float angle = angles[index];
+                if (index == hovered) { card.y -= 32; angle = 0; }   // follows the raised card
+                // 1.75x the card-width fit: the fingers line up with the card's outer edge and run inward behind the
+                // neighbouring cards, so they never show past the fan. The render's thumb points left, so the left hand is mirrored.
+                float size = card.width * 0.9f / FingerWidthU * HandScale;
+                float outerU = right ? FingerCentreU + FingerWidthU / 2 : 1 - (FingerCentreU + FingerWidthU / 2);
+                float x = right ? card.xMax - FingerInset - outerU * size : card.x + FingerInset - outerU * size;
+                var rect = new Rect(x, card.y + FingerTop - FingerTopV * size, size, size);
+                GUIUtility.RotateAroundPivot(angle, card.center);
+                GUI.DrawTextureWithTexCoords(rect, layer, right ? new Rect(0, 0, 1, 1) : new Rect(1, 0, -1, 1));
+                GUI.matrix = matrix;
+            }
+            GUI.color = old;
+        }
         // Resource order matches Engine.ResourceNames and the serialized player hand.
         static readonly string[] CardArtNames = { "lumber", "brick", "wool", "grain", "ore" };
         readonly Texture2D[] cardArt = new Texture2D[RulesetConfig.ResourceCount];
