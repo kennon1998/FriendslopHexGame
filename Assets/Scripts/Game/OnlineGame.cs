@@ -1,0 +1,401 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using FriendslopHexGame.Core;
+using Newtonsoft.Json;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using static FriendslopHexGame.Game.Ui;
+
+namespace FriendslopHexGame.Game
+{
+    /// <summary>
+    /// One online game on this screen. The host owns the <see cref="Engine"/>: it applies its own and its clients'
+    /// actions and broadcasts the full state after each change. Clients only draw the state they receive and send
+    /// their clicks to the host as actions. The HUD shows players, the local hand, dice, the log and the build buttons.
+    /// </summary>
+    public sealed class OnlineGame : MonoBehaviour
+    {
+        enum Tool { None, Road, Settlement, City }
+
+        public Action Exit;
+
+        NetSession net;
+        Engine engine;
+        GameState S;
+        BoardView board;
+        CameraRig rig;
+        int mySeat;
+        Tool tool;
+        bool trading;
+        int give = -1, get = -1;
+        string toast, problem;
+        float toastUntil;
+        bool localTest;
+        float nextBotAction;
+
+        public void BeginTest(string playerName, int playerCount, CameraRig cameraRig)
+        {
+            localTest = true;
+            rig = cameraRig;
+            rig.Pitch = 58f;
+            rig.Distance = playerCount > 4 ? 15f : 13f;
+            mySeat = 0;
+            var players = Enumerable.Range(0, playerCount)
+                .Select(i => (i == 0 ? playerName : "Bot " + i, i)).ToList();
+            int seed = Environment.TickCount;
+            engine = new Engine(Engine.NewGame(new RulesetConfig(), players, seed), seed ^ 0x5eed);
+            Show(engine.State);
+            nextBotAction = Time.unscaledTime + 0.45f;
+        }
+
+        bool Connected(int seat) => localTest || net.SeatConnected == null ||
+            seat >= net.SeatConnected.Length || net.SeatConnected[seat];
+        /// <summary>What the markers currently show, so they are rebuilt only when it changes.</summary>
+        string shownTargets;
+
+        public void Begin(NetSession session, NetSession.StartInfo info, CameraRig cameraRig)
+        {
+            net = session;
+            rig = cameraRig;
+            rig.Pitch = 58f;
+            rig.Distance = info.ExtendedBoard ? 15f : 13f;
+            mySeat = net.LocalSeat;
+            net.ErrorReceived += Toast;
+            net.Disconnected += message => problem = message;
+            if (net.IsHost)
+            {
+                var players = info.Names.Select((n, i) => (n, info.PieceSets[i])).ToList();
+                int seed = Environment.TickCount;
+                var config = new RulesetConfig();
+                // Carry the host's board choice into the game and its serialized rules.
+                config.StandardMaxPlayers = info.ExtendedBoard ? 0 : NetSession.MaxPlayers;
+                engine = new Engine(Engine.NewGame(config, players, seed), seed ^ 0x5eed);
+                net.ActionReceived += OnRemoteAction;
+                net.PlayerRejoined += client => net.SendStateTo(client, Json(S));
+                Show(engine.State);
+                net.BroadcastState(Json(S));
+            }
+            else net.UpdateReceived += json => Show(JsonConvert.DeserializeObject<GameState>(json));
+        }
+
+        static string Json(GameState s) => JsonConvert.SerializeObject(s);
+
+        void Show(GameState s)
+        {
+            // Clients replace their copy each update; the board shape never changes, so it is built once.
+            if (board == null)
+            {
+                board = new GameObject("Game Board").AddComponent<BoardView>();
+                board.Build(s);
+            }
+            S = s;
+            board.Sync(s);
+            if (!MyTurn) tool = Tool.None;
+            shownTargets = null;
+        }
+
+        bool MyTurn => S != null && S.Current == mySeat && S.Phase != Phase.GameOver;
+
+        // ---- actions ----
+
+        void Act(GameAction action)
+        {
+            if (localTest || net.IsHost) Run(mySeat, action);
+            else net.SendAction(JsonConvert.SerializeObject(action));
+            if (action.Type != ActionType.BankTrade) tool = Tool.None;
+        }
+
+        void OnRemoteAction(int seat, string json)
+        {
+            GameAction action;
+            try
+            {
+                action = JsonConvert.DeserializeObject<GameAction>(json);
+            }
+            catch (JsonException)
+            {
+                return;
+            }
+            Run(seat, action);
+        }
+
+        /// <summary>Host only: validates and applies an action, then sends everyone the new state.</summary>
+        void Run(int seat, GameAction action)
+        {
+            var events = new List<GameEvent>();
+            string error = engine.Apply(seat, action, events);
+            if (error != null)
+            {
+                if (seat == mySeat) Toast(error);
+                else if (!localTest) net.SendError(seat, error);
+                else Debug.LogWarning("Test bot action rejected: " + error);
+                return;
+            }
+            Show(engine.State);
+            if (!localTest) net.BroadcastState(Json(S));
+            if (localTest) nextBotAction = Time.unscaledTime + 0.45f;
+        }
+
+        void Toast(string text)
+        {
+            toast = text;
+            toastUntil = Time.time + 3f;
+        }
+
+        // ---- board input ----
+
+        void Update()
+        {
+            if (S == null || board == null) return;
+            if (localTest && !MyTurn && S.Phase != Phase.GameOver && Time.unscaledTime >= nextBotAction)
+            {
+                var action = TestBot.Choose(S);
+                nextBotAction = Time.unscaledTime + 0.45f;
+                if (action != null) Run(S.Current, action);
+            }
+            UpdateTargets();
+            var mouse = Mouse.current;
+            if (mouse == null || !mouse.leftButton.wasPressedThisFrame || OverHud(mouse.position.ReadValue())) return;
+            var ray = rig.Camera.ScreenPointToRay(mouse.position.ReadValue());
+            if (!Physics.Raycast(ray, out var hit, 100f)) return;
+            var pick = hit.collider.GetComponent<Pick>();
+            if (pick == null) return;
+            switch (pick.Kind)
+            {
+                case PickKind.Vertex:
+                    Act(GameAction.Of(S.VertexOwner[pick.Id] == mySeat ? ActionType.PlaceCity : ActionType.PlaceSettlement, pick.Id));
+                    break;
+                case PickKind.Edge:
+                    Act(GameAction.Of(ActionType.PlaceRoad, pick.Id));
+                    break;
+                case PickKind.Hex:
+                    Act(GameAction.Of(ActionType.MoveRobber, pick.Id));
+                    break;
+            }
+        }
+
+        /// <summary>Which spots to mark: forced by setup and the robber, otherwise the chosen build tool.</summary>
+        void UpdateTargets()
+        {
+            PickKind kind = PickKind.Vertex;
+            IEnumerable<int> targets = null;
+            string key = "none";
+            if (MyTurn)
+            {
+                if (S.Phase == Phase.SetupSettlement || (S.Phase == Phase.Main && tool == Tool.Settlement))
+                {
+                    targets = Rules.LegalSettlements(S, mySeat);
+                    key = "settlement";
+                }
+                else if (S.Phase == Phase.SetupRoad || (S.Phase == Phase.Main && tool == Tool.Road))
+                {
+                    kind = PickKind.Edge;
+                    targets = Rules.LegalRoads(S, mySeat);
+                    key = "road";
+                }
+                else if (S.Phase == Phase.Main && tool == Tool.City)
+                {
+                    targets = Rules.LegalCities(S, mySeat);
+                    key = "city";
+                }
+                else if (S.Phase == Phase.MoveRobber)
+                {
+                    kind = PickKind.Hex;
+                    targets = Enumerable.Range(0, S.HexTerrain.Length).Where(h => h != S.Robber);
+                    key = "robber";
+                }
+            }
+            if (key == shownTargets) return;
+            shownTargets = key;
+            board.ShowTargets(kind, targets?.ToList(), PieceSets.Colours[S.Players[Math.Max(0, mySeat)].PieceSet]);
+        }
+
+        // ---- HUD ----
+
+        readonly List<Rect> hudRects = new List<Rect>();
+
+        bool OverHud(Vector2 mousePixels)
+        {
+            var p = ToGui(new Vector2(mousePixels.x, Screen.height - mousePixels.y));
+            return hudRects.Any(r => r.Contains(p));
+        }
+
+        Rect Hud(Rect r)
+        {
+            hudRects.Add(r);
+            Box(r, Panel);
+            return r;
+        }
+
+        void OnGUI()
+        {
+            if (S == null)
+            {
+                BeginScaled();
+                GUI.Label(new Rect(40, 40, 600, 40), "Waiting for the board from the host...", Label);
+                return;
+            }
+            float w = BeginScaled();
+            if (Event.current.type == EventType.Layout) hudRects.Clear();
+
+            DrawPlayers();
+            DrawLog(w);
+            DrawBar(w);
+            if (localTest)
+            {
+                var testPanel = Hud(new Rect(16, RefHeight - 200, 300, 54));
+                if (Btn(new Rect(testPanel.x + 8, testPanel.y + 8, 284, 38), "Leave test / back to menu")) Leave();
+            }
+            if (trading) DrawTrade(w);
+
+            string banner = Banner();
+            var bannerRect = new Rect(w / 2 - 330, 16, 660, 50);
+            Box(bannerRect, new Color(0, 0, 0, 0.55f));
+            GUI.Label(bannerRect, banner, new GUIStyle(Label) { alignment = TextAnchor.MiddleCenter, fontSize = 22 });
+
+            if (toast != null && Time.time < toastUntil)
+            {
+                var r = new Rect(w / 2 - 300, 80, 600, 44);
+                Box(r, new Color(0.55f, 0.12f, 0.10f, 0.92f));
+                GUI.Label(r, toast, new GUIStyle(Label) { alignment = TextAnchor.MiddleCenter });
+            }
+            if (problem != null || S.Phase == Phase.GameOver) DrawEnd(w);
+        }
+
+        string Banner()
+        {
+            var cur = S.Players[S.Current];
+            if (S.Phase == Phase.GameOver) return $"{S.Players[S.Winner].Name} wins!";
+            if (!MyTurn)
+            {
+                bool online = Connected(S.Current);
+                return online ? $"{cur.Name}'s turn" : $"Waiting for {cur.Name} to reconnect";
+            }
+            switch (S.Phase)
+            {
+                case Phase.SetupSettlement: return "Place a settlement on a glowing corner";
+                case Phase.SetupRoad: return "Place a road next to it";
+                case Phase.Roll: return "Your turn: roll the dice";
+                case Phase.MoveRobber: return "You rolled 7: click a hex to move the robber";
+                default: return tool == Tool.None ? "Build, trade, or end your turn" : $"Click a glowing spot to build a {tool.ToString().ToLower()}";
+            }
+        }
+
+        void DrawPlayers()
+        {
+            var r = Hud(new Rect(16, 16, 300, 20 + 64 * S.Players.Count));
+            for (int i = 0; i < S.Players.Count; i++)
+            {
+                var p = S.Players[i];
+                var row = new Rect(r.x + 10, r.y + 10 + 64 * i, r.width - 20, 58);
+                if (i == S.Current) Box(row, new Color(1, 1, 1, 0.12f));
+                Box(new Rect(row.x + 6, row.y + 12, 30, 30), PieceSets.Colours[p.PieceSet]);
+                bool online = Connected(i);
+                string name = p.Name + (i == mySeat ? " (you)" : "") + (online ? "" : " - offline");
+                GUI.Label(new Rect(row.x + 46, row.y + 2, row.width - 50, 28), name, Label);
+                GUI.Label(new Rect(row.x + 46, row.y + 28, row.width - 50, 28), $"{p.VictoryPoints} pts   {p.CardCount} cards   {p.Roads} roads", new GUIStyle(Label) { fontSize = 16 });
+            }
+        }
+
+        void DrawLog(float w)
+        {
+            var r = Hud(new Rect(w - 376, 16, 360, 30 + 26 * S.Log.Count));
+            var style = new GUIStyle(Label) { fontSize = 16 };
+            for (int i = 0; i < S.Log.Count; i++) GUI.Label(new Rect(r.x + 12, r.y + 12 + 26 * i, r.width - 24, 26), S.Log[i], style);
+        }
+
+        void DrawBar(float w)
+        {
+            var r = Hud(new Rect(w / 2 - 480, RefHeight - 130, 960, 114));
+            if (mySeat < 0) return;
+            var me = S.Players[mySeat];
+
+            // Hand
+            for (int res = 0; res < RulesetConfig.ResourceCount; res++)
+            {
+                var card = new Rect(r.x + 12 + 76 * res, r.y + 12, 68, 90);
+                Box(card, ResourceColour(res));
+                GUI.Label(new Rect(card.x, card.y + 6, card.width, 40), me.Cards[res].ToString(), new GUIStyle(Title) { fontSize = 34, normal = { textColor = new Color(0.1f, 0.08f, 0.07f) } });
+                GUI.Label(new Rect(card.x, card.y + 56, card.width, 30), Engine.ResourceNames[res], new GUIStyle(Label) { fontSize = 14, alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(0.1f, 0.08f, 0.07f) } });
+            }
+
+            // Dice
+            var dice = new Rect(r.x + 404, r.y + 12, 120, 90);
+            GUI.Label(dice, S.Die1 > 0 ? $"{S.Die1} + {S.Die2}\n= {S.DiceTotal}" : "-", new GUIStyle(Label) { fontSize = 24, alignment = TextAnchor.MiddleCenter });
+
+            // Buttons
+            bool main = MyTurn && S.Phase == Phase.Main;
+            float bx = r.x + 540;
+            if (MyTurn && S.Phase == Phase.Roll)
+            {
+                if (Btn(new Rect(bx, r.y + 12, 404, 90), "Roll dice")) Act(GameAction.Of(ActionType.Roll));
+                return;
+            }
+            ToolButton(new Rect(bx, r.y + 12, 98, 42), "Road", Tool.Road, main && Rules.LegalRoads(S, mySeat).Any());
+            ToolButton(new Rect(bx + 102, r.y + 12, 98, 42), "Settle", Tool.Settlement, main && Rules.LegalSettlements(S, mySeat).Any());
+            ToolButton(new Rect(bx + 204, r.y + 12, 98, 42), "City", Tool.City, main && Rules.LegalCities(S, mySeat).Any());
+            if (Btn(new Rect(bx + 306, r.y + 12, 98, 42), trading ? "Close" : "Trade", main)) trading = !trading;
+            if (Btn(new Rect(bx, r.y + 60, 404, 42), "End turn", main))
+            {
+                trading = false;
+                Act(GameAction.Of(ActionType.EndTurn));
+            }
+            if (!main) trading = false;
+        }
+
+        void ToolButton(Rect r, string text, Tool which, bool enabled)
+        {
+            var old = GUI.backgroundColor;
+            if (tool == which) GUI.backgroundColor = Color.yellow;
+            if (Btn(r, text, enabled)) tool = tool == which ? Tool.None : which;
+            GUI.backgroundColor = old;
+        }
+
+        void DrawTrade(float w)
+        {
+            var me = S.Players[mySeat];
+            var r = Hud(new Rect(w / 2 - 260, RefHeight - 330, 520, 190));
+            GUI.Label(new Rect(r.x + 12, r.y + 8, 100, 30), "Give", Label);
+            GUI.Label(new Rect(r.x + 12, r.y + 70, 100, 30), "Get", Label);
+            for (int res = 0; res < RulesetConfig.ResourceCount; res++)
+            {
+                int rate = Rules.TradeRate(S, mySeat, res);
+                var old = GUI.backgroundColor;
+                GUI.backgroundColor = give == res ? Color.yellow : ResourceColour(res);
+                if (Btn(new Rect(r.x + 70 + 88 * res, r.y + 8, 84, 52), $"{Engine.ResourceNames[res]}\n{rate}:1", me.Cards[res] >= rate)) give = res;
+                GUI.backgroundColor = get == res ? Color.yellow : ResourceColour(res);
+                if (Btn(new Rect(r.x + 70 + 88 * res, r.y + 70, 84, 52), Engine.ResourceNames[res])) get = res;
+                GUI.backgroundColor = old;
+            }
+            bool ok = give >= 0 && get >= 0 && give != get && me.Cards[give] >= Rules.TradeRate(S, mySeat, give);
+            if (Btn(new Rect(r.x + 70, r.y + 132, 436, 46), "Trade with the bank", ok))
+                Act(new GameAction { Type = ActionType.BankTrade, Give = give, Get = get });
+        }
+
+        void DrawEnd(float w)
+        {
+            var r = Hud(new Rect(w / 2 - 240, RefHeight / 2 - 90, 480, 180));
+            string text = problem ?? $"{S.Players[S.Winner].Name} wins with {S.Players[S.Winner].VictoryPoints} points!";
+            GUI.Label(new Rect(r.x + 20, r.y + 20, r.width - 40, 80), text, new GUIStyle(Label) { alignment = TextAnchor.MiddleCenter, fontSize = 24 });
+            if (Btn(new Rect(r.x + 140, r.y + 112, 200, 48), "Back to menu")) Leave();
+        }
+
+        void Leave()
+        {
+            if (!localTest && S != null && S.Phase == Phase.GameOver) NetSession.ForgetRejoin();
+            if (board != null) Destroy(board.gameObject);
+            if (net != null) net.Leave();
+            Exit?.Invoke();
+        }
+
+        static Color ResourceColour(int res) => res switch
+        {
+            0 => new Color(0.42f, 0.62f, 0.43f), // lumber, forest green lightened for contrast
+            1 => new Color(0.75f, 0.42f, 0.33f), // brick #c06a55
+            2 => new Color(0.64f, 0.86f, 0.68f), // wool #a3dcad
+            3 => new Color(0.98f, 0.90f, 0.43f), // grain #fae66d
+            _ => new Color(0.66f, 0.68f, 0.72f), // ore
+        };
+    }
+}
