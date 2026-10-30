@@ -1,13 +1,12 @@
 using System;
 using System.Threading.Tasks;
-using FriendslopHexGame.Core;
 using UnityEngine;
 using static FriendslopHexGame.Game.Ui;
 
 namespace FriendslopHexGame.Game
 {
     /// <summary>
-    /// Launch, host/join navigation, and the shared lobby over the existing board preview.
+    /// Launch, host/join navigation, and lobby screens. Gameplay is created only after starting.
     /// </summary>
     public sealed class MainMenu : MonoBehaviour
     {
@@ -16,77 +15,38 @@ namespace FriendslopHexGame.Game
         Page page;
         NetSession net;
         OnlineGame game;
-        BoardView preview;
         CameraRig rig;
         string playerName, joinCode = "", status, error;
         bool busy;
         int testPlayers = 4;
-        bool previewExtended;
-        Material tableMaterial;
+        static readonly Color MenuBackground = new Color(0.09f, 0.10f, 0.13f);
+        int gameplayCullingMask;
+        Color gameplayBackground;
 
         void Awake()
         {
             playerName = PlayerPrefs.GetString("player.name", "Player");
-            ShowPreview();
+            rig = CameraRig.Ensure();
+            gameplayCullingMask = rig.Camera.cullingMask;
+            gameplayBackground = rig.Camera.backgroundColor;
+            ShowMenuBackground();
         }
 
-        void ShowPreview(bool extended = false)
+        void ShowMenuBackground()
         {
-            if (preview != null) Destroy(preview.gameObject);
-            previewExtended = extended;
-            rig = CameraRig.Ensure();
             rig.AutoSpin = false;
             rig.LockInput = true;
-            rig.Yaw = 25f;
-            rig.Pitch = 52f;
-            rig.Distance = extended ? 20f : 16f;
-            var config = new RulesetConfig();
-            if (extended) config.Standard = config.Extended;
-            var s = Engine.NewGame(config, new[] { ("A", 0), ("B", 1), ("C", 2), ("D", 3) }, 12345);
-            preview = new GameObject("Menu Board").AddComponent<BoardView>();
-            preview.Build(s);
-            preview.Sync(s);
-            AddPreviewTable();
-            preview.transform.localScale = Vector3.one * 1.35f;
+            rig.Camera.clearFlags = CameraClearFlags.SolidColor;
+            rig.Camera.backgroundColor = MenuBackground;
+            rig.Camera.cullingMask = 0;
         }
 
-        void AddPreviewTable()
+        void ShowGameplay()
         {
-            var renderers = preview.GetComponentsInChildren<Renderer>();
-            if (renderers.Length == 0) return;
-            var bounds = renderers[0].bounds;
-            foreach (var renderer in renderers) bounds.Encapsulate(renderer.bounds);
-
-            if (tableMaterial == null)
-            {
-                var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-                tableMaterial = new Material(shader) { name = "Menu table walnut", color = new Color(0.22f, 0.105f, 0.055f) };
-                if (tableMaterial.HasProperty("_Smoothness")) tableMaterial.SetFloat("_Smoothness", 0.23f);
-            }
-            float width = bounds.size.x + 3f;
-            float depth = bounds.size.z + 3f;
-            float top = bounds.min.y;
-            TablePart("Tabletop", new Vector3(bounds.center.x, top - 0.22f, bounds.center.z), new Vector3(width, 0.44f, depth));
-            for (int x = -1; x <= 1; x += 2)
-                for (int z = -1; z <= 1; z += 2)
-                    TablePart("Table leg", new Vector3(bounds.center.x + x * (width / 2 - 0.6f), top - 2.44f,
-                        bounds.center.z + z * (depth / 2 - 0.6f)), new Vector3(0.55f, 4f, 0.55f));
-        }
-
-        void TablePart(string name, Vector3 position, Vector3 scale)
-        {
-            var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            part.name = name;
-            part.transform.SetParent(preview.transform, false);
-            part.transform.localPosition = position;
-            part.transform.localScale = scale;
-            part.GetComponent<Renderer>().sharedMaterial = tableMaterial;
-            Destroy(part.GetComponent<Collider>());
-        }
-
-        void OnDestroy()
-        {
-            if (tableMaterial != null) Destroy(tableMaterial);
+            rig.AutoSpin = false;
+            rig.LockInput = false;
+            rig.Camera.cullingMask = gameplayCullingMask;
+            rig.Camera.backgroundColor = gameplayBackground;
         }
 
         void SaveName()
@@ -157,20 +117,13 @@ namespace FriendslopHexGame.Game
             if (leaving != null) leaving.Leave();
             page = Page.Main;
             error = reason;
-            if (previewExtended) ShowPreview();
-        }
-
-        void Update()
-        {
-            if (game == null && page == Page.Lobby && net != null && previewExtended != net.ExtendedBoard)
-                ShowPreview(net.ExtendedBoard);
+            ShowMenuBackground();
         }
 
         void OnGameStarted(NetSession.StartInfo info)
         {
-            if (preview != null) Destroy(preview.gameObject);
-            rig.AutoSpin = false;
-            rig.LockInput = false;
+            if (game != null || net == null) return;
+            ShowGameplay();
             game = gameObject.AddComponent<OnlineGame>();
             game.Begin(net, info, rig);
             BindGameExit();
@@ -179,9 +132,7 @@ namespace FriendslopHexGame.Game
         void StartTest()
         {
             SaveName();
-            if (preview != null) Destroy(preview.gameObject);
-            rig.AutoSpin = false;
-            rig.LockInput = false;
+            ShowGameplay();
             game = gameObject.AddComponent<OnlineGame>();
             game.BeginTest(playerName, testPlayers, rig);
             BindGameExit();
@@ -195,7 +146,7 @@ namespace FriendslopHexGame.Game
                 game = null;
                 net = null;
                 page = Page.Main;
-                ShowPreview();
+                ShowMenuBackground();
             };
         }
 
@@ -203,6 +154,7 @@ namespace FriendslopHexGame.Game
         {
             if (game != null) return;
             float w = BeginScaled();
+            Box(new Rect(0, 0, w, RefHeight), MenuBackground);
             Box(new Rect(w / 2 - 260, 60, 520, 80), new Color(0, 0, 0, 0.35f));
             GUI.Label(new Rect(w / 2 - 260, 60, 520, 80), "Friendslop Hex Game", Title);
 
