@@ -1,0 +1,110 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6d7bef9d02d95d64692f2244c704f780, type: 3}
+  m_Name: ModelKit
+  m_EditorClassIdentifier: FriendslopHexGame.Game::FriendslopHexGame.Game.ModelKit
+  Models:
+  - Name: SM_Frame_Extended
+    Model: {fileID: 919132149155446097, guid: ddf14dfbf283e2e4eb61165412fdde5b, type: 3}
+  - Name: SM_Frame_Standard
+    Model: {fileID: 919132149155446097, guid: 5bc8f629dbfe88341b0d8db37f8e8a73, type: 3}
+  - Name: SM_HarborDock
+    Model: {fileID: 919132149155446097, guid: d3f8c7575f402524685967df2192416b, type: 3}
+  - Name: SM_HarborToken_Brick
+    Model: {fileID: 919132149155446097, guid: be4cf2939eef888418110e949b4e680b, type: 3}
+  - Name: SM_HarborToken_Generic
+    Model: {fileID: 919132149155446097, guid: 3d2f1f7f295996040b43b8553a381006, type: 3}
+  - Name: SM_HarborToken_Grain
+    Model: {fileID: 919132149155446097, guid: 80000cfdcd0d3d040ad889578dc05a2e, type: 3}
+  - Name: SM_HarborToken_Lumber
+    Model: {fileID: 919132149155446097, guid: 53af609555739614eaa7d2b41507edab, type: 3}
+  - Name: SM_HarborToken_Ore
+    Model: {fileID: 919132149155446097, guid: a52eec39b34132c448d40da035a10412, type: 3}
+  - Name: SM_HarborToken_Wool
+    Model: {fileID: 919132149155446097, guid: 93bc1d0677f5fbd4299407af27e87c90, type: 3}
+  - Name: SM_Hex_Desert
+    Model: {fileID: 919132149155446097, guid: 743acb23768151445affa4d3d7b2a390, type: 3}
+  - Name: SM_Hex_Fields
+    Model: {fileID: 919132149155446097, guid: ef2fab99d649de84aafdefb03f2cc41b, type: 3}
+  - Name: SM_Hex_Forest
+    Model: {fileID: 919132149155446097, guid: 5bb3404be0ab88c4cba53595412ea578, type: 3}
+  - Name: SM_Hex_Hills
+    Model: {fileID: 919132149155446097, guid: 2345ebaa892249c418eec9f2be44b964, type: 3}
+  - Name: SM_Hex_Mountains
+    Model: {fileID: 919132149155446097, guid: 38d3789a8d930af47b289c8e6252a42b, type: 3}
+  - Name: SM_Hex_Pasture
+    Model: {fileID: 919132149155446097, guid: 2eefb35856d48ab4bb87ea570293d29a, type: 3}
+  - Name: SM_Hex_Sea
+    Model: {fileID: 919132149155446097, guid: 0dcf30080cb463d4e83317374382ff2f, type: 3}
+  - Name: SM_Piece_Aztec_City
+    Model: {fileID: 919132149155446097, guid: 3999faec36a795f4a8eadbdffe1700aa, type: 3}
+  - Name: SM_Piece_Aztec_Road
+    Model: {fileID: 919132149155446097, guid: 4b6cb2c36df48734c9261ec464771647, type: 3}
+  - Name: SM_Piece_Aztec_Settlement
+    Model: {fileID: 919132149155446097, guid: 0a8d6725155ec4c4c9cb07c72daa096d, type: 3}
+  - Name: SM_Piece_Castle_City
+    Model: {fileID: 919132149155446097, guid: 364c94bd4b950364abbd8ce3d4b6fe6e, type: 3}
+  - Name: SM_Piece_Castle_Road
+    Model: {fileID: 919132149155446097, guid: f41f2236e4987b94ebf18f61f0a1d01d, type: 3}
+  - Name: SM_Piece_Castle_Settlement
+    Model: {fileID: 919132149155446097, guid: 05a176a41d04dae429605611e90617e6, type: 3}
+  - Name: SM_Piece_Frontier_City
+    Model: {fileID: 919132149155446097, guid: 014cc113aab1ec3478c3109eaca6fabb, type: 3}
+  - Name: SM_Piece_Frontier_Road
+    Model: {fileID: 919132149155446097, guid: 0e38ec3b0f833f64a991f78002df25d8, type: 3}
+  - Name: SM_Piece_Frontier_Settlement
+    Model: {fileID: 919132149155446097, guid: d31501e521dd27d4d9aaedeebcdb79e2, type: 3}
+  - Name: SM_Piece_Medieval_City
+    Model: {fileID: 919132149155446097, guid: 9a4b5cb6e00c1784dac0b70d0576f4b3, type: 3}
+  - Name: SM_Piece_Medieval_Road
+    Model: {fileID: 919132149155446097, guid: 824eec7061611834cabab2d18406e230, type: 3}
+  - Name: SM_Piece_Medieval_Settlement
+    Model: {fileID: 919132149155446097, guid: 501167db5bb47934696c344993c18c9f, type: 3}
+  - Name: SM_Piece_Round_City
+    Model: {fileID: 919132149155446097, guid: 3bf4547dc15418d4285786fb6402d011, type: 3}
+  - Name: SM_Piece_Round_Road
+    Model: {fileID: 919132149155446097, guid: f5abb9c132f815143836ead13e02b493, type: 3}
+  - Name: SM_Piece_Round_Settlement
+    Model: {fileID: 919132149155446097, guid: 8619dc5eb12be1945b476b3a65458d05, type: 3}
+  - Name: SM_Piece_Village_City
+    Model: {fileID: 919132149155446097, guid: 8badb18c62f816043bbdf0d58da8873f, type: 3}
+  - Name: SM_Piece_Village_Road
+    Model: {fileID: 919132149155446097, guid: c33c2f893f1454b41a98b2951bdb72ca, type: 3}
+  - Name: SM_Piece_Village_Settlement
+    Model: {fileID: 919132149155446097, guid: f680c82342456a54695718d15246a3fb, type: 3}
+  - Name: SM_Robber_Sandstorm
+    Model: {fileID: 919132149155446097, guid: 90e1eb37f5d45c444a2541da95c5c005, type: 3}
+  - Name: SM_Robber_SheepStack
+    Model: {fileID: 919132149155446097, guid: 5d1d42f4f389f3a42a23f3017a8365cc, type: 3}
+  - Name: SM_Token_02
+    Model: {fileID: 919132149155446097, guid: 76cc45150b9d3144981ff74dd5f3252e, type: 3}
+  - Name: SM_Token_03
+    Model: {fileID: 919132149155446097, guid: 4558340c89e101648aff54edf13c8d73, type: 3}
+  - Name: SM_Token_04
+    Model: {fileID: 919132149155446097, guid: 488b9bf45cee42141bd28c2a24a1542a, type: 3}
+  - Name: SM_Token_05
+    Model: {fileID: 919132149155446097, guid: 0deaf7b4af5054141929a43ddfecea4e, type: 3}
+  - Name: SM_Token_06
+    Model: {fileID: 919132149155446097, guid: 26ac9b6aaf2587b43bfbda0dabb84457, type: 3}
+  - Name: SM_Token_08
+    Model: {fileID: 919132149155446097, guid: 66a0128f5ab48dd43924c7a4aa320616, type: 3}
+  - Name: SM_Token_09
+    Model: {fileID: 919132149155446097, guid: 6480c9d3afd99074badadf81c6c1f0ff, type: 3}
+  - Name: SM_Token_10
+    Model: {fileID: 919132149155446097, guid: 096d04f075617174aa90e12eab92ac48, type: 3}
+  - Name: SM_Token_11
+    Model: {fileID: 919132149155446097, guid: 87c9d21454a26b34eb4ea3f0f1fc930a, type: 3}
+  - Name: SM_Token_12
+    Model: {fileID: 919132149155446097, guid: 0a375eea15cec8a4790f877a4e239d0d, type: 3}
+  - Name: SM_VertexPad
+    Model: {fileID: 919132149155446097, guid: a5d374cef4590424eb487bcae8dd337a, type: 3}
+  Marker: {fileID: 2100000, guid: 5846173f85917bd4f82abc4b2fa3bcd6, type: 2}
