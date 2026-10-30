@@ -89,8 +89,9 @@ namespace FriendslopHexGame.Game
             var me = S.Players[mySeat];
             float width = Mathf.Min(1040, w - 24);
             var r = Hud(new Rect((w - width) / 2, RefHeight - 270, width, 254));
-            GUI.Label(new Rect(r.x + 14, r.y + 6, r.width - 180, 28),
+            GUI.Label(new Rect(r.x + 14, r.y + 6, r.width - 280, 28),
                 $"Your hand · {me.CardCount} cards", Label);
+            if (localTest && Btn(new Rect(r.xMax - 250, r.y + 6, 88, 30), "Menu")) Leave();
             if (Btn(new Rect(r.xMax - 156, r.y + 6, 142, 30), showCosts ? "Close costs" : "Cost sheet"))
             { showCosts = !showCosts; trading = false; }
 
