@@ -641,10 +641,12 @@ namespace FriendslopHexGame.Game
                 GUI.Label(area, "No resource cards yet", caption);
                 return;
             }
-            const float width = 122, height = 176;
+            // Held like a hand of playing cards: every card turns about one point well below the hand, so they arc
+            // and overlap with each card's left edge and corner showing. The spread tightens as the hand grows.
+            const float width = 122, height = 176, Radius = 430, MaxSpread = 36;
             int count = player.CardCount;
-            float step = count > 1 ? Mathf.Min(74, (area.width - width - 24) / (count - 1)) : 0;
-            float start = area.center.x - (width + step * (count - 1)) / 2;
+            float per = count > 1 ? Mathf.Min(5.5f, MaxSpread / (count - 1)) : 0;
+            var pivot = new Vector2(area.center.x, area.y + 40 + height / 2 + Radius);
             var rects = new Rect[count];
             var resources = new int[count];
             var angles = new float[count];
@@ -655,10 +657,11 @@ namespace FriendslopHexGame.Game
             for (int resource = 0; resource < RulesetConfig.ResourceCount; resource++)
                 for (int copy = 0; copy < player.Cards[resource]; copy++, index++)
                 {
-                    float fan = count == 1 ? 0 : 2f * index / (count - 1) - 1;
-                    rects[index] = new Rect(start + step * index, area.y + 30 + 22 * fan * fan, width, height);
+                    float angle = (index - (count - 1) / 2f) * per;
+                    var centre = pivot + new Vector2(Mathf.Sin(angle * Mathf.Deg2Rad), -Mathf.Cos(angle * Mathf.Deg2Rad)) * Radius;
+                    rects[index] = new Rect(centre.x - width / 2, centre.y - height / 2, width, height);
                     resources[index] = resource;
-                    angles[index] = fan * 12;
+                    angles[index] = angle;
                     Vector2 local = (Vector2)(Quaternion.Euler(0, 0, -angles[index]) * (Vector3)(pointer - rects[index].center)) + rects[index].center;
                     if (rects[index].Contains(local)) hovered = index;
                 }
@@ -671,9 +674,11 @@ namespace FriendslopHexGame.Game
             DrawHolders(kit != null ? kit.HandThumb : null, rects, angles, hovered);
             if (hovered >= 0)
             {
+                // The hovered card slides out along its own direction, keeping its tilt.
                 var raised = rects[hovered];
-                raised.y -= 32;
-                DrawResourceCard(raised, resources[hovered], 0, true);
+                float a = angles[hovered] * Mathf.Deg2Rad;
+                raised.position += new Vector2(Mathf.Sin(a), -Mathf.Cos(a)) * 36;
+                DrawResourceCard(raised, resources[hovered], angles[hovered], true);
             }
         }
 

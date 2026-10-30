@@ -153,6 +153,7 @@ MonoBehaviour:
   - {fileID: 990903540611260484, guid: 8e1471e805192fd4e902f7cc7eec8378, type: 3}
   - {fileID: 5347808569829381468, guid: a2946f7bb3734fb45837bffca017fc9a, type: 3}
   - {fileID: 6159756555277502174, guid: 5ab167a26e66ca540b4bbfd94705b2d4, type: 3}
+  OutlineHull: {fileID: 2100000, guid: d0c8a091e932ba846bf9d26cf0e2d31a, type: 2}
   BuildCosts: {fileID: 2800000, guid: 0bd470371a4940eb978124f788ee1cb4, type: 3}
   CardBack: {fileID: 2800000, guid: 0fb68b633c3a4a5780d59f5d4463351d, type: 3}
   GrabHandPrefab: {fileID: 180557533655662575, guid: 930b7a19d446f4b4c9c810e37e84e625, type: 3}

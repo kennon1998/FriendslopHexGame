@@ -52,6 +52,7 @@ namespace FriendslopHexGame.Game
                 float scale = BodyHeight / DummyHeight;
                 body.localScale = Vector3.one * scale;
                 body.SetPositionAndRotation(-toward * (apothem + BackFromEdge) + Vector3.up * Floor, Quaternion.LookRotation(toward));
+                InkBody(body);
                 var animator = body.GetComponent<Animator>();
                 if (animator != null)
                 {
@@ -62,6 +63,44 @@ namespace FriendslopHexGame.Game
             }
             Sync(s);
         }
+
+        /// <summary>How much darker the bodies are than the pack's bright colours.</summary>
+        const float BodyShade = 0.62f;
+
+        /// <summary>Darker shade of the player's colour plus a dark inverted-hull outline (extra material slot).</summary>
+        void InkBody(Transform body)
+        {
+            var outline = ModelKit.Instance != null ? ModelKit.Instance.OutlineHull : null;
+            foreach (var r in body.GetComponentsInChildren<Renderer>())
+            {
+                // The pack uses Unlit/Texture with a colour-palette texture; swap to URP Lit tinted darker so the
+                // bodies get shading and a deeper shade of the player's colour.
+                var lit = Shader.Find("Universal Render Pipeline/Lit");
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var src = mats[i];
+                    if (src == null || lit == null) continue;
+                    var m = new Material(lit) { name = src.name + " (dark)" };
+                    m.SetTexture("_BaseMap", src.mainTexture);
+                    // Each colour is the same palette texture at a different offset.
+                    m.SetTextureOffset("_BaseMap", src.mainTextureOffset);
+                    m.SetTextureScale("_BaseMap", src.mainTextureScale);
+                    m.SetColor("_BaseColor", new Color(BodyShade, BodyShade, BodyShade, 1));
+                    m.SetFloat("_Smoothness", 0.25f);
+                    mats[i] = m;
+                }
+                if (outline != null)
+                {
+                    System.Array.Resize(ref mats, mats.Length + 1);
+                    mats[mats.Length - 1] = outline;   // an extra slot redraws the whole mesh with the outline
+                }
+                r.materials = mats;
+                instanced.AddRange(mats);
+            }
+        }
+
+        readonly List<Material> instanced = new List<Material>();
 
         /// <summary>Upper arms down and forward, forearms reaching onto the table edge in front of the body.</summary>
         static void PoseArms(Animator a, Vector3 toward, float scale)
@@ -146,6 +185,8 @@ namespace FriendslopHexGame.Game
         void OnDestroy()
         {
             if (cardMaterial != null) Destroy(cardMaterial);
+            var outline = ModelKit.Instance != null ? ModelKit.Instance.OutlineHull : null;
+            foreach (var m in instanced) if (m != null && m != outline) Destroy(m);
         }
     }
 }

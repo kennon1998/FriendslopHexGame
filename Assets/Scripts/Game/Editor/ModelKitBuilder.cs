@@ -48,6 +48,7 @@ namespace FriendslopHexGame.Game.Editor
             GameObject Dummy(string sex, string colour) => AssetDatabase.LoadAssetAtPath<GameObject>($"{dummies}/HumanDummy_{sex} {colour}.prefab");
             kit.PlayerModelsMale = PieceSets.ColourNames.Select(c => Dummy("M", c)).ToArray();
             kit.PlayerModelsFemale = PieceSets.ColourNames.Select(c => Dummy("F", c)).ToArray();
+            kit.OutlineHull = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Materials/M_OutlineHull.mat");
             kit.BuildCosts = UiTexture("T_UI_BuildCosts");
             kit.CardBack = UiTexture("T_UI_CardBack");
             kit.HandBack = UiTexture("T_UI_HandBack");

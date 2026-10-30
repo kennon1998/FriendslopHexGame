@@ -111,6 +111,10 @@ Tested: 12/12 EditMode. Live: robber drag driven by Input System mouse events (p
 - **UI.** `OnlineGame.DrawSteal`: "Who do you steal from?" buttons (skipped when only one player can be robbed), then that player's hand fanned face-down with `T_UI_CardBack`. The hovered card lifts, and clicking it steals. Opponent card-back fans in the player list are now flat offset stacks.
 - **Players at the table.** New `TablePlayers.cs` seats a Kevin Iglesias **Human Character Dummy** per opponent. The prefab is picked by piece colour (`ModelKit.PlayerModelsMale/Female`; odd seats use the female model). Each is scaled to about 20 units tall and placed behind their side of the hexagon, arms posed toward the table, holding a fan of card-back quads sized to their hand (up to 7).
 - **Seat camera** lowered to pitch 33, distance 16 / 18.5, focus 2.2 high, so you see the players across the table.
+### Round 10 (2026-10-30): inked players, playing-card fan
+- New `Assets/Art/Shaders/S_OutlineHull.shader` (`Friendslop/Outline Hull`, URP inverted hull) + `M_OutlineHull` (width 0.1; skinned meshes bake scale in) on `ModelKit.OutlineHull`. `TablePlayers.InkBody` swaps each dummy to URP Lit with the pack's palette texture (keeping its per-colour offset) tinted 0.62 darker and adds the outline as an extra material slot.
+- Hand fan: cards now rotate about one pivot 430 below the hand (5.5° apart, max 36° spread), overlapping like a held hand of playing cards; the hovered card slides out along its own tilt.
+
 ## Unchanged (no code impact)
 - Placement heights: `PlateTop 0.226`, `TokenFace 0.343`, `PadTop 0.215`, `LaneFloor 0.151`. All pivots are bottom-centre.
 - Roads are still about 0.66 long and at most 0.31 wide, which fits the lane.

@@ -36,6 +36,9 @@ namespace FriendslopHexGame.Game
         /// <summary>Opponent bodies (Kevin Iglesias Human Character Dummy), indexed like <see cref="PieceSets.ColourNames"/>.</summary>
         public GameObject[] PlayerModelsMale = new GameObject[0], PlayerModelsFemale = new GameObject[0];
 
+        /// <summary>Outline material for skinned bodies (Friendslop/Outline Hull shader).</summary>
+        public Material OutlineHull;
+
         public GameObject PlayerModel(int set, bool female)
         {
             var list = female ? PlayerModelsFemale : PlayerModelsMale;
