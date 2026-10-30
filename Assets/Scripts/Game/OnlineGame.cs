@@ -176,9 +176,8 @@ namespace FriendslopHexGame.Game
 
         // ---- board input ----
 
-        void Update()
+        void UpdateBots()
         {
-            if (state == null || board == null) return;
             // Bots: every non-human seat in a local test, and "Add bot" seats in a hosted game (the host plays them).
             bool runsBots = localTest || (net != null && net.IsHost && engine != null);
             if (runsBots && state.Trade != null && IsBotSeat(state.Trade.To) && Time.unscaledTime >= nextBotAction)
@@ -195,6 +194,12 @@ namespace FriendslopHexGame.Game
                 nextBotAction = Time.unscaledTime + BotActionDelay;
                 if (action != null) Run(state.Current, action);
             }
+        }
+
+        void Update()
+        {
+            if (state == null || board == null) return;
+            UpdateBots();
             UpdateTargets();
             // Esc opens/closes the pause menu (the game keeps running for everyone else); while open the board ignores clicks.
             var keys = Keyboard.current;
@@ -390,9 +395,11 @@ namespace FriendslopHexGame.Game
 
         readonly List<Rect> hudRects = new List<Rect>();
 
+        static Vector2 PointerToGui(float x, float y) => ToGui(new Vector2(x, Screen.height - y));
+
         bool OverHud(Vector2 mousePixels)
         {
-            var p = ToGui(new Vector2(mousePixels.x, Screen.height - mousePixels.y));
+            var p = PointerToGui(mousePixels.x, mousePixels.y);
             return hudRects.Any(r => r.Contains(p));
         }
 
@@ -596,7 +603,7 @@ namespace FriendslopHexGame.Game
             float start = area.center.x - (cw + step * (count - 1)) / 2;
             var back = ModelKit.Instance != null ? ModelKit.Instance.CardBack : null;
             var mouse = Mouse.current;
-            Vector2 pointer = mouse == null ? new Vector2(-9999, -9999) : ToGui(new Vector2(mouse.position.ReadValue().x, Screen.height - mouse.position.ReadValue().y));
+            Vector2 pointer = mouse == null ? new Vector2(-9999, -9999) : PointerToGui(mouse.position.ReadValue().x, mouse.position.ReadValue().y);
             int hovered = -1;
             var rects = new Rect[count];
             var angles = new float[count];
@@ -672,7 +679,7 @@ namespace FriendslopHexGame.Game
             if (!GameSettings.ShowHarborTips || paused || state == null || rig == null || Event.current.type != EventType.Repaint && Event.current.type != EventType.Layout) return;
             var mouse = Mouse.current;
             if (mouse == null) return;
-            Vector2 pointer = ToGui(new Vector2(mouse.position.ReadValue().x, Screen.height - mouse.position.ReadValue().y));
+            Vector2 pointer = PointerToGui(mouse.position.ReadValue().x, mouse.position.ReadValue().y);
             var topo = state.Topo();
             Harbor best = null;
             float bestDist = HarborHoverRadius;
@@ -705,7 +712,7 @@ namespace FriendslopHexGame.Game
             var art = new Rect(r.x + 16, r.y + 20, 88, 126);
             if (!generic)
             {
-                if (!cardArtLoaded) { for (int i = 0; i < cardArt.Length; i++) cardArt[i] = Resources.Load<Texture2D>("Cards/" + CardArtNames[i]); cardArtLoaded = true; }
+                EnsureCardArtLoaded();
                 Box(art, ResourceColour(best.Resource));
                 if (cardArt[best.Resource] != null) GUI.DrawTexture(art, cardArt[best.Resource], ScaleMode.ScaleAndCrop);
             }
@@ -836,7 +843,7 @@ namespace FriendslopHexGame.Game
             int hovered = -1, index = 0;
             var mouse = Mouse.current;
             Vector2 pointer = mouse == null ? new Vector2(-10000, -10000) :
-                ToGui(new Vector2(mouse.position.ReadValue().x, Screen.height - mouse.position.ReadValue().y));
+                PointerToGui(mouse.position.ReadValue().x, mouse.position.ReadValue().y);
             for (int resource = 0; resource < RulesetConfig.ResourceCount; resource++)
                 for (int copy = 0; copy < player.Cards[resource]; copy++, index++)
                 {
@@ -915,7 +922,7 @@ namespace FriendslopHexGame.Game
         readonly Texture2D[] cardArt = new Texture2D[RulesetConfig.ResourceCount];
         bool cardArtLoaded;
 
-        void DrawResourceCard(Rect card, int resource, float angle, bool raised)
+        void EnsureCardArtLoaded()
         {
             if (!cardArtLoaded)
             {
@@ -923,6 +930,11 @@ namespace FriendslopHexGame.Game
                     cardArt[i] = Resources.Load<Texture2D>("Cards/" + CardArtNames[i]);
                 cardArtLoaded = true;
             }
+        }
+
+        void DrawResourceCard(Rect card, int resource, float angle, bool raised)
+        {
+            EnsureCardArtLoaded();
             var matrix = GUI.matrix;
             RotateGui(angle, card.center);
             Box(new Rect(card.x + 4, card.y + 5, card.width, card.height), new Color(0, 0, 0, 0.35f));

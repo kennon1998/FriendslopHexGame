@@ -297,8 +297,17 @@ namespace FriendslopHexGame.Game
             float rightWidth = Mathf.Clamp(w * 0.25f, 300, 380);
             float left = 24, areaWidth = w - 48 - rightWidth - 16;
 
+            const float chipTop = 90, gridBottom = 588;
+            DrawLobbyNames(left, areaWidth, chipTop, count, capacity);
+            DrawLobbySeats(left, areaWidth, gridBottom, count, capacity, kit);
+            DrawLobbySettings(w, rightWidth, chipTop, gridBottom, count, capacity, kit);
+            DrawLobbyActions(w, count);
+        }
+
+        void DrawLobbyNames(float left, float areaWidth, float chipTop, int count, int capacity)
+        {
             // Name chips, one per seat
-            const float chipTop = 90, chipHeight = 40, chipGap = 8;
+            const float chipHeight = 40, chipGap = 8;
             float chipWidth = (areaWidth - chipGap * (capacity - 1)) / capacity;
             var chip = new GUIStyle(Label) { fontSize = 16, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, wordWrap = false };
             for (int seat = 0; seat < capacity; seat++)
@@ -309,9 +318,12 @@ namespace FriendslopHexGame.Game
                 Box(new Rect(r.x, r.y, 6, r.height), p != null ? PieceSets.Colours[Mathf.Clamp(p.PieceSet, 0, PieceSets.Count - 1)] : OpenGrey);
                 GUI.Label(new Rect(r.x + 8, r.y, r.width - 12, r.height), p != null ? p.Name : "Open", chip);
             }
+        }
 
+        void DrawLobbySeats(float left, float areaWidth, float gridBottom, int count, int capacity, ModelKit kit)
+        {
             // Square seat cards: up to four per row (six seats wrap to 4 + 2, like the example)
-            const float gridTop = 142, gap = 14, gridBottom = 588;
+            const float gridTop = 142, gap = 14;
             int columns = Mathf.Min(capacity, 4), rows = (capacity + columns - 1) / columns;
             float byWidth = (areaWidth - gap * (columns - 1)) / columns;
             float byHeight = ((gridBottom - gridTop) - gap * (rows - 1)) / rows / 1.38f;   // portrait (0.78) + ready box (0.52) + gap
@@ -326,7 +338,10 @@ namespace FriendslopHexGame.Game
                 var card = new Rect(rowStart + col * (cell + gap), gridTop + row * (cell * 1.38f + gap), cell, cell * 1.38f);
                 DrawSeatCard(card, seat < count ? net.Players[seat] : null, kit);
             }
+        }
 
+        void DrawLobbySettings(float w, float rightWidth, float chipTop, float gridBottom, int count, int capacity, ModelKit kit)
+        {
             // Board preview and settings list
             var side = new Rect(w - 24 - rightWidth, chipTop, rightWidth, gridBottom - chipTop);
             MenuBox(side);
@@ -354,7 +369,10 @@ namespace FriendslopHexGame.Game
                     if (!net.Players.Exists(p => p.PieceSet == s && p.ClientId != net.LocalClientId)) { net.SetProfile(null, s); break; }
                 }
             }
+        }
 
+        void DrawLobbyActions(float w, int count)
+        {
             // Bottom bar
             var bar = new Rect(24, 604, w - 48, 80);
             MenuBox(bar);
