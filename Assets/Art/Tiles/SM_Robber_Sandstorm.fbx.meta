@@ -7,6 +7,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: M_Outline
+    second: {fileID: 2100000, guid: 5846173f85917bd4f82abc4b2fa3bcd6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: M_HexPalette
     second: {fileID: 2100000, guid: f32778bc247320f4aa4051cd0bb7b328, type: 2}
   - first:
