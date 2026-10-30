@@ -19,9 +19,13 @@ namespace FriendslopHexGame.Tests
                 var engine = new Engine(state, seed);
                 for (int step = 0; step < 2000 && state.Phase != Phase.GameOver; step++)
                 {
-                    var action = TestBot.Choose(state);
+                    // After a 7, whoever owes cards discards (not necessarily the current player).
+                    int seat = state.Phase == Phase.Discard
+                        ? Enumerable.Range(0, players).First(p => state.DiscardOwed[p] > 0)
+                        : state.Current;
+                    var action = state.Phase == Phase.Discard ? TestBot.Discard(state, seat) : TestBot.Choose(state);
                     Assert.IsNotNull(action, $"players={players}, seed={seed}, step={step}");
-                    Assert.IsNull(engine.Apply(state.Current, action, null),
+                    Assert.IsNull(engine.Apply(seat, action, null),
                         $"players={players}, seed={seed}, step={step}, action={action.Type}");
                     Assert.IsTrue(state.Players.All(p => p.Cards.All(c => c >= 0)));
                 }

@@ -142,5 +142,64 @@ namespace FriendslopHexGame.Tests
             Assert.AreEqual(2, s.Players[1].CardCount);
             Assert.AreEqual(before0 + 1, s.Players[0].CardCount);
             Assert.AreEqual(Phase.Main, s.Phase);
+        }
+
+        [Test]
+        public void SevenMakesBigHandsDiscardHalfBeforeTheRobber()
+        {
+            var s = NewGame(3);
+            var engine = new Engine(s, 11);
+            s.Phase = Phase.Main; s.Current = 0;
+            s.Players[0].Cards = new[] { 2, 2, 2, 2, 1 };   // 9 -> discards 4
+            s.Players[1].Cards = new[] { 1, 1, 1, 1, 1 };   // 5 -> keeps all
+            s.Players[2].Cards = new[] { 8, 0, 0, 0, 0 };   // 8 -> discards 4
+            // Force a 7 through the public flow: roll until one comes up.
+            for (int i = 0; i < 200; i++)
+            {
+                s.Phase = Phase.Roll; s.Current = 0;
+                Assert.IsNull(engine.Apply(0, GameAction.Of(ActionType.Roll), null));
+                if (s.DiceTotal == 7) break;
+                s.Players[0].Cards = new[] { 2, 2, 2, 2, 1 }; s.Players[1].Cards = new[] { 1, 1, 1, 1, 1 }; s.Players[2].Cards = new[] { 8, 0, 0, 0, 0 };
+            }
+            Assert.AreEqual(7, s.DiceTotal);
+            Assert.AreEqual(Phase.Discard, s.Phase);
+            CollectionAssert.AreEqual(new[] { 4, 0, 4 }, s.DiscardOwed);
+            Assert.IsNotNull(engine.Apply(0, GameAction.Of(ActionType.MoveRobber, (s.Robber + 1) % s.HexTerrain.Length), null), "robber waits for discards");
+            Assert.IsNotNull(engine.Apply(1, new GameAction { Type = ActionType.Discard, Cards = new[] { 1, 0, 0, 0, 0 } }, null), "seat 1 owes nothing");
+            Assert.IsNotNull(engine.Apply(0, new GameAction { Type = ActionType.Discard, Cards = new[] { 1, 0, 0, 0, 0 } }, null), "must be exactly 4");
+            Assert.IsNull(engine.Apply(2, new GameAction { Type = ActionType.Discard, Cards = new[] { 4, 0, 0, 0, 0 } }, null), "off-turn seats discard too");
+            Assert.AreEqual(Phase.Discard, s.Phase);
+            Assert.IsNull(engine.Apply(0, new GameAction { Type = ActionType.Discard, Cards = new[] { 2, 2, 0, 0, 0 } }, null));
+            Assert.AreEqual(5, s.Players[0].CardCount);
+            Assert.AreEqual(4, s.Players[2].CardCount);
+            Assert.AreEqual(Phase.MoveRobber, s.Phase);
+        }
+
+        [Test]
+        public void LongestRoadNeedsFiveAndIsWorthTwoPoints()
+        {
+            var s = NewGame(2);
+            var engine = new Engine(s, 4);
+            while (s.IsSetup)
+            {
+                int p = s.Current;
+                engine.Apply(p, GameAction.Of(ActionType.PlaceSettlement, Rules.LegalSettlements(s, p).First()), null);
+                engine.Apply(p, GameAction.Of(ActionType.PlaceRoad, Rules.LegalRoads(s, p).First()), null);
+            }
+            s.Phase = Phase.Main; s.Current = 0;
+            int before = s.Players[0].VictoryPoints;
+            for (int built = 0; built < 6 && !s.Players[0].LongestRoad; built++)
+            {
+                s.Players[0].Cards = new[] { 5, 5, 0, 0, 0 };
+                // extend from the end of the current longest chain
+                int edge = Rules.LegalRoads(s, 0).OrderByDescending(e =>
+                {
+                    s.EdgeOwner[e] = 0; int len = Rules.LongestRoadLength(s, 0); s.EdgeOwner[e] = -1; return len;
+                }).First();
+                Assert.IsNull(engine.Apply(0, GameAction.Of(ActionType.PlaceRoad, edge), null));
+            }
+            Assert.GreaterOrEqual(s.Players[0].RoadLength, 5);
+            Assert.IsTrue(s.Players[0].LongestRoad);
+            Assert.AreEqual(before + 2, s.Players[0].VictoryPoints);
         }    }
 }

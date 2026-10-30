@@ -60,6 +60,37 @@ namespace FriendslopHexGame.Core
             return hex == s.Robber ? "The robber must move to a different hex." : null;
         }
 
+        /// <summary>Longest continuous chain of this player's roads; an opponent's building on a corner breaks it.</summary>
+        public static int LongestRoadLength(GameState s, int player)
+        {
+            var topo = s.Topo();
+            var mine = Enumerable.Range(0, topo.Edges.Count).Where(e => s.EdgeOwner[e] == player).ToList();
+            if (mine.Count == 0) return 0;
+            var used = new HashSet<int>();
+            int Walk(int vertex)
+            {
+                int best = 0;
+                foreach (int e in topo.Vertices[vertex].Edges)
+                {
+                    if (s.EdgeOwner[e] != player || used.Contains(e)) continue;
+                    var edge = topo.Edges[e];
+                    int other = edge.A == vertex ? edge.B : edge.A;
+                    used.Add(e);
+                    bool blocked = s.VertexOwner[other] >= 0 && s.VertexOwner[other] != player;
+                    best = System.Math.Max(best, 1 + (blocked ? 0 : Walk(other)));
+                    used.Remove(e);
+                }
+                return best;
+            }
+            int longest = 0;
+            foreach (int e in mine)
+            {
+                longest = System.Math.Max(longest, Walk(topo.Edges[e].A));
+                longest = System.Math.Max(longest, Walk(topo.Edges[e].B));
+            }
+            return longest;
+        }
+
         /// <summary>Opponents with a settlement or city on the robber's hex who hold at least one card.</summary>
         public static System.Collections.Generic.List<int> StealVictims(GameState s, int player) =>
             s.Topo().Hexes[s.Robber].Vertices.Select(v => s.VertexOwner[v])

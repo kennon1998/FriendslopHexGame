@@ -22,6 +22,7 @@ namespace FriendslopHexGame.Core
                             s.VertexOwner[v] < 0 ? 0 : s.VertexOwner[v] == player ? -3 * s.VertexLevel[v] : s.VertexLevel[v]))
                         .First();
                     return GameAction.Of(ActionType.MoveRobber, hex);
+                case Phase.Discard: return Discard(s, player);
                 case Phase.StealCard:
                     var victims = Rules.StealVictims(s, player);
                     return victims.Count == 0 ? null : GameAction.Of(ActionType.Steal, victims.OrderByDescending(v => s.Players[v].VictoryPoints).First());
@@ -34,6 +35,20 @@ namespace FriendslopHexGame.Core
                     return action ?? GameAction.Of(ActionType.EndTurn);
                 default: return null;
             }
+        }
+
+        /// <summary>Discards what this seat owes, always from its largest pile.</summary>
+        public static GameAction Discard(GameState s, int seat)
+        {
+            if (s.Phase != Phase.Discard || seat >= s.DiscardOwed.Length || s.DiscardOwed[seat] == 0) return null;
+            var have = (int[])s.Players[seat].Cards.Clone();
+            var give = new int[have.Length];
+            for (int n = 0; n < s.DiscardOwed[seat]; n++)
+            {
+                int r = Array.IndexOf(have, have.Max());
+                have[r]--; give[r]++;
+            }
+            return new GameAction { Type = ActionType.Discard, Cards = give };
         }
 
         static GameAction Build(GameState s, System.Collections.Generic.IEnumerable<int> targets, ActionType type)

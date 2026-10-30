@@ -170,13 +170,24 @@ namespace FriendslopHexGame.Game
             if (S == null || board == null) return;
             // Bots: every non-human seat in a local test, and "Add bot" seats in a hosted game (the host plays them).
             bool runsBots = localTest || (net != null && net.IsHost && engine != null);
-            if (runsBots && IsBotSeat(S.Current) && S.Phase != Phase.GameOver && Time.unscaledTime >= nextBotAction)
+            // After a 7, every bot that owes cards discards (it may not be their turn).
+            if (runsBots && S.Phase == Phase.Discard && Time.unscaledTime >= nextBotAction)
+            {
+                int owing = Enumerable.Range(0, S.Players.Count).Where(p => IsBotSeat(p) && p < S.DiscardOwed.Length && S.DiscardOwed[p] > 0).DefaultIfEmpty(-1).First();
+                if (owing >= 0) { nextBotAction = Time.unscaledTime + 0.45f; Run(owing, TestBot.Discard(S, owing)); }
+            }
+            else if (runsBots && IsBotSeat(S.Current) && S.Phase != Phase.GameOver && Time.unscaledTime >= nextBotAction)
             {
                 var action = TestBot.Choose(S);
                 nextBotAction = Time.unscaledTime + 0.45f;
                 if (action != null) Run(S.Current, action);
             }
             UpdateTargets();
+            // Esc opens/closes the pause menu (the game keeps running for everyone else); while open the board ignores clicks.
+            var keys = Keyboard.current;
+            if (keys != null && keys.escapeKey.wasPressedThisFrame) { paused = !paused; pausePage = PausePage.Main; }
+            rig.LockInput = paused;
+            if (paused) return;
             var mouse = Mouse.current;
             if (mouse == null || UpdateRobberDrag(mouse)) return;
             if (!mouse.leftButton.wasPressedThisFrame || OverHud(mouse.position.ReadValue())) return;
@@ -401,6 +412,7 @@ namespace FriendslopHexGame.Game
             }
             if (trading) DrawTrade(w);
             if (MyTurn && S.Phase == Phase.StealCard) DrawSteal(w);
+            if (S.Phase == Phase.Discard && mySeat >= 0 && mySeat < S.DiscardOwed.Length && S.DiscardOwed[mySeat] > 0) DrawDiscard(w);
             DrawHarborTip();
 
             string banner = Banner();
@@ -415,12 +427,66 @@ namespace FriendslopHexGame.Game
                 GUI.Label(r, toast, new GUIStyle(Label) { alignment = TextAnchor.MiddleCenter });
             }
             if (problem != null || S.Phase == Phase.GameOver) DrawEnd(w);
+            if (paused) DrawPause(w);
+        }
+
+        // ---- Esc menu ----
+
+        enum PausePage { Main, Settings, Controls }
+        bool paused;
+        PausePage pausePage;
+
+        void DrawPause(float w)
+        {
+            hudRects.Add(new Rect(0, 0, w, RefHeight));   // swallow clicks behind the menu
+            Box(new Rect(0, 0, w, RefHeight), new Color(0, 0, 0, 0.55f));
+            if (pausePage == PausePage.Settings)
+            {
+                if (GameSettings.Draw(new Rect(w / 2 - 340, 70, 680, 680))) pausePage = PausePage.Main;
+                return;
+            }
+            if (pausePage == PausePage.Controls)
+            {
+                var c = new Rect(w / 2 - 320, 110, 640, 560);
+                MenuBox(c);
+                GUI.Label(new Rect(c.x, c.y + 16, c.width, 40), "Controls", new GUIStyle(Title) { fontSize = 30 });
+                string[] lines =
+                {
+                    "Left click — build on a glowing spot, pick cards",
+                    "Drag the robber — move it after a 7",
+                    "Right-drag — orbit the camera",
+                    "Q / E — turn the camera",
+                    "Mouse wheel — zoom",
+                    "Space — back to your seat view",
+                    "Hover a harbor — see its trade",
+                    "Esc — this menu",
+                };
+                for (int i = 0; i < lines.Length; i++)
+                    GUI.Label(new Rect(c.x + 50, c.y + 80 + i * 46, c.width - 100, 40), lines[i], new GUIStyle(Label) { fontSize = 20 });
+                if (GUI.Button(new Rect(c.center.x - 100, c.yMax - 70, 200, 48), "Back", MenuButton)) pausePage = PausePage.Main;
+                return;
+            }
+            var m = new Rect(w / 2 - 210, 170, 420, 470);
+            MenuBox(m);
+            GUI.Label(new Rect(m.x, m.y + 18, m.width, 44), "Paused", new GUIStyle(Title) { fontSize = 34 });
+            float y = m.y + 84;
+            bool Item(string label) { var r = new Rect(m.x + 40, y, m.width - 80, 56); y += 68; return GUI.Button(r, label, MenuButton); }
+            if (Item("Resume")) paused = false;
+            if (Item("Settings")) { pausePage = PausePage.Settings; GameSettings.CurrentTab = GameSettings.Tab.Graphics; }
+            if (Item("Controls")) pausePage = PausePage.Controls;
+            if (Item(localTest ? "Leave test" : "Leave game")) { paused = false; Leave(); }
+            if (Item("Quit to desktop")) Application.Quit();
         }
 
         string Banner()
         {
             var cur = S.Players[S.Current];
             if (S.Phase == Phase.GameOver) return $"{S.Players[S.Winner].Name} wins!";
+            if (S.Phase == Phase.Discard)
+            {
+                int mine = mySeat >= 0 && mySeat < S.DiscardOwed.Length ? S.DiscardOwed[mySeat] : 0;
+                return mine > 0 ? $"A 7! Discard {mine} cards" : "Waiting for players to discard";
+            }
             if (!MyTurn)
             {
                 bool online = Connected(S.Current);
@@ -449,7 +515,7 @@ namespace FriendslopHexGame.Game
                 bool online = Connected(i);
                 string name = p.Name + (i == mySeat ? " (you)" : "") + (online ? "" : " - offline");
                 GUI.Label(new Rect(row.x + 46, row.y + 2, row.width - 130, 28), name, Label);
-                GUI.Label(new Rect(row.x + 46, row.y + 28, row.width - 130, 28), $"{p.VictoryPoints} pts   {p.Roads} roads", new GUIStyle(Label) { fontSize = 16 });
+                GUI.Label(new Rect(row.x + 46, row.y + 28, row.width - 130, 28), $"{p.VictoryPoints} pts   road {p.RoadLength}{(p.LongestRoad ? "  ★ Longest" : "")}", new GUIStyle(Label) { fontSize = 16 });
                 if (i != mySeat) DrawCardBacks(new Rect(row.xMax - 78, row.y + 2, 74, 54), p.CardCount);
                 else GUI.Label(new Rect(row.xMax - 78, row.y, 74, 58), $"{p.CardCount} cards", new GUIStyle(Label) { fontSize = 16, alignment = TextAnchor.MiddleCenter });
             }
@@ -550,6 +616,35 @@ namespace FriendslopHexGame.Game
         /// </summary>
         static void RotateGui(float angle, Vector2 guiPoint) =>
             GUIUtility.RotateAroundPivot(angle, GUI.matrix.MultiplyPoint3x4(guiPoint));
+        // ---- discard after a 7: pick exactly half your hand ----
+
+        int[] discardPick = new int[RulesetConfig.ResourceCount];
+
+        void DrawDiscard(float w)
+        {
+            var me = S.Players[mySeat];
+            int owed = S.DiscardOwed[mySeat];
+            for (int r = 0; r < discardPick.Length; r++) discardPick[r] = Mathf.Clamp(discardPick[r], 0, me.Cards[r]);
+            int picked = discardPick.Sum();
+            var panel = Hud(new Rect(w / 2 - 330, 110, 660, 270));
+            GUI.Label(new Rect(panel.x, panel.y + 10, panel.width, 36), $"Discard {owed} cards  ({picked}/{owed})",
+                new GUIStyle(Label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter });
+            for (int r = 0; r < RulesetConfig.ResourceCount; r++)
+            {
+                var col = new Rect(panel.x + 24 + r * 124, panel.y + 56, 112, 150);
+                Box(col, ResourceColour(r));
+                GUI.Label(new Rect(col.x, col.y + 6, col.width, 24), Engine.ResourceNames[r], new GUIStyle(Label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, normal = { textColor = new Color(0.12f, 0.1f, 0.08f) } });
+                GUI.Label(new Rect(col.x, col.y + 34, col.width, 24), $"have {me.Cards[r]}", new GUIStyle(Label) { alignment = TextAnchor.MiddleCenter, fontSize = 15, normal = { textColor = new Color(0.12f, 0.1f, 0.08f) } });
+                GUI.Label(new Rect(col.x, col.y + 60, col.width, 40), discardPick[r].ToString(), new GUIStyle(Label) { alignment = TextAnchor.MiddleCenter, fontSize = 32, fontStyle = FontStyle.Bold, normal = { textColor = new Color(0.55f, 0.08f, 0.06f) } });
+                if (Btn(new Rect(col.x + 6, col.y + 106, 46, 36), "−", discardPick[r] > 0)) discardPick[r]--;
+                if (Btn(new Rect(col.xMax - 52, col.y + 106, 46, 36), "+", discardPick[r] < me.Cards[r] && picked < owed)) discardPick[r]++;
+            }
+            if (Btn(new Rect(panel.center.x - 120, panel.yMax - 54, 240, 44), "Discard", picked == owed))
+            {
+                Act(new GameAction { Type = ActionType.Discard, Cards = (int[])discardPick.Clone() });
+                discardPick = new int[RulesetConfig.ResourceCount];
+            }
+        }
         // ---- harbor hover: big readout of the trade at the port under the mouse ----
 
         /// <summary>Distance of the harbor chip along its pier (matches BoardView).</summary>
@@ -557,7 +652,7 @@ namespace FriendslopHexGame.Game
 
         void DrawHarborTip()
         {
-            if (S == null || rig == null || Event.current.type != EventType.Repaint && Event.current.type != EventType.Layout) return;
+            if (!GameSettings.ShowHarborTips || paused || S == null || rig == null || Event.current.type != EventType.Repaint && Event.current.type != EventType.Layout) return;
             var mouse = Mouse.current;
             if (mouse == null) return;
             Vector2 pointer = ToGui(new Vector2(mouse.position.ReadValue().x, Screen.height - mouse.position.ReadValue().y));

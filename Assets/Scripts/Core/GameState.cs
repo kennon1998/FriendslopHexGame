@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace FriendslopHexGame.Core
 {
     /// <summary>StealCard comes after the robber moves onto a hex next to opponents (appended so saved values keep their numbers).</summary>
-    public enum Phase { SetupSettlement, SetupRoad, Roll, MoveRobber, Main, GameOver, StealCard }
+    public enum Phase { SetupSettlement, SetupRoad, Roll, MoveRobber, Main, GameOver, StealCard, Discard }
 
     public sealed class Harbor
     {
@@ -19,8 +19,11 @@ namespace FriendslopHexGame.Core
         public int PieceSet;
         public int[] Cards = new int[RulesetConfig.ResourceCount];
         public int Roads, Settlements, Cities;
+        /// <summary>Longest continuous road this player has, and whether they hold the Longest Road bonus.</summary>
+        public int RoadLength;
+        public bool LongestRoad;
 
-        public int VictoryPoints => Settlements + 2 * Cities;
+        public int VictoryPoints => Settlements + 2 * Cities + (LongestRoad ? 2 : 0);
 
         public int CardCount
         {
@@ -61,6 +64,8 @@ namespace FriendslopHexGame.Core
         public int Die1, Die2;
         public int Turn;
         public int Winner = -1;
+        /// <summary>After a 7: cards each seat still has to discard (0 when done).</summary>
+        public int[] DiscardOwed = new int[0];
         /// <summary>The last few lines of game text, newest last.</summary>
         public List<string> Log = new List<string>();
 
@@ -71,7 +76,7 @@ namespace FriendslopHexGame.Core
     }
 
     /// <summary>Steal: Target is the opponent's seat; Give is the face-down card the thief picked (cosmetic, the card taken is random).</summary>
-    public enum ActionType { PlaceSettlement, PlaceRoad, PlaceCity, Roll, MoveRobber, BankTrade, EndTurn, Steal }
+    public enum ActionType { PlaceSettlement, PlaceRoad, PlaceCity, Roll, MoveRobber, BankTrade, EndTurn, Steal, Discard }
 
     public sealed class GameAction
     {
@@ -79,6 +84,8 @@ namespace FriendslopHexGame.Core
         /// <summary>Vertex, edge or hex id, depending on <see cref="Type"/>.</summary>
         public int Target = -1;
         public int Give = -1, Get = -1;
+        /// <summary>Discard: how many of each resource to give up.</summary>
+        public int[] Cards;
 
         public static GameAction Of(ActionType type, int target = -1) => new GameAction { Type = type, Target = target };
     }

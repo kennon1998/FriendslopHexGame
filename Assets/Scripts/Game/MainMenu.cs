@@ -11,7 +11,7 @@ namespace FriendslopHexGame.Game
     /// </summary>
     public sealed class MainMenu : MonoBehaviour
     {
-        enum Page { Main, Play, Join, Test, Lobby }
+        enum Page { Main, Play, Join, Test, Lobby, Settings }
 
         Page page;
         NetSession net;
@@ -188,8 +188,14 @@ namespace FriendslopHexGame.Game
                 GUI.Label(new Rect(w / 2 - 260, 60, 520, 80), "Friendslop Hex Game", Title);
             }
 
+            if (page == Page.Settings)
+            {
+                if (GameSettings.Draw(new Rect(w / 2 - 340, 150, 680, 680))) page = Page.Main;
+                return;
+            }
+
             // Main menu panel sits below the painted logo; sub-pages grow downward.
-            Rect panel = page == Page.Main ? new Rect(w / 2 - 200, 330, 400, 300) : new Rect(w / 2 - 270, 300, 540, 570);
+            Rect panel = page == Page.Main ? new Rect(w / 2 - 200, 330, 400, 384) : new Rect(w / 2 - 270, 300, 540, 570);
             MenuBox(panel);
             GUILayout.BeginArea(new Rect(panel.x + 28, panel.y + 26, panel.width - 56, panel.height - 52));
             if (page == Page.Main) MainPage();
@@ -215,6 +221,8 @@ namespace FriendslopHexGame.Game
             if (GUILayout.Button("Play", MenuButton, GUILayout.Height(64))) { page = Page.Play; error = null; }
             GUILayout.Space(18);
             if (GUILayout.Button("Test", MenuButton, GUILayout.Height(64))) { page = Page.Test; error = null; }
+            GUILayout.Space(18);
+            if (GUILayout.Button("Settings", MenuButton, GUILayout.Height(64))) { page = Page.Settings; error = null; }
             GUILayout.Space(18);
             GUILayout.FlexibleSpace();
             if (GUILayout.Button("Quit", MenuButton, GUILayout.Height(48))) Application.Quit();

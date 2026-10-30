@@ -83,21 +83,21 @@ namespace FriendslopHexGame.Game
                 if (mouse != null && mouse.rightButton.isPressed)
                 {
                     var d = mouse.delta.ReadValue();
-                    Yaw += d.x * 0.25f;
-                    Pitch = Mathf.Clamp(Pitch - d.y * 0.25f, 25f, 89f);
+                    Yaw += d.x * 0.25f * GameSettings.OrbitSensitivity;
+                    Pitch = Mathf.Clamp(Pitch - d.y * 0.25f * GameSettings.OrbitSensitivity * (GameSettings.InvertY ? -1 : 1), 25f, 89f);
                     returning = false;
                 }
                 if (keys != null)
                 {
                     if (keys.qKey.isPressed || keys.eKey.isPressed) returning = false;
-                    if (keys.qKey.isPressed) Yaw -= 70f * Time.deltaTime;
-                    if (keys.eKey.isPressed) Yaw += 70f * Time.deltaTime;
+                    if (keys.qKey.isPressed) Yaw -= 70f * GameSettings.OrbitSensitivity * Time.deltaTime;
+                    if (keys.eKey.isPressed) Yaw += 70f * GameSettings.OrbitSensitivity * Time.deltaTime;
                     if (keys.spaceKey.wasPressedThisFrame) ReturnToSeat();
                 }
                 if (mouse != null)
                 {
                     float scroll = mouse.scroll.ReadValue().y;
-                    if (Mathf.Abs(scroll) > 0.01f) Distance = Mathf.Clamp(Distance * (scroll > 0 ? 0.9f : 1.1f), 5f, 25f);
+                    if (Mathf.Abs(scroll) > 0.01f) Distance = Mathf.Clamp(Distance * Mathf.Pow(scroll > 0 ? 0.9f : 1.1f, GameSettings.ZoomSpeed), 5f, 25f);
                 }
                 if (returning)
                 {

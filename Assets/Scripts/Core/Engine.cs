@@ -44,6 +44,8 @@ namespace FriendslopHexGame.Core
             var s = State;
             if (a == null) return "Empty action.";
             if (s.Phase == Phase.GameOver) return "The game is over.";
+            // Discarding after a 7 is done by everyone who owes cards, not just the player whose turn it is.
+            if (a.Type == ActionType.Discard) return Discard(player, a.Cards, events);
             if (player != s.Current) return "It isn't your turn.";
             switch (a.Type)
             {
@@ -71,6 +73,7 @@ namespace FriendslopHexGame.Core
             s.VertexLevel[v] = 1;
             p.Settlements++;
             Emit(events, "build", player, $"{p.Name} built a settlement.");
+            UpdateLongestRoad(events);   // a settlement can cut an opponent's road
 
             if (s.Phase == Phase.SetupSettlement)
             {
@@ -96,7 +99,9 @@ namespace FriendslopHexGame.Core
             s.EdgeOwner[e] = player;
             p.Roads++;
             Emit(events, "build", player, $"{p.Name} built a road.");
+            UpdateLongestRoad(events);
             if (s.Phase == Phase.SetupRoad) AdvanceSetup(events);
+            else CheckWin(player, events);
             return null;
         }
 
@@ -145,6 +150,15 @@ namespace FriendslopHexGame.Core
             Emit(events, "roll", player, $"{s.Players[player].Name} rolled {total}.");
             if (total == 7)
             {
+                // Everyone holding more than the limit gives up half their cards (rounded down) before the robber moves.
+                s.DiscardOwed = s.Players.Select(p => p.CardCount > s.Rules.DiscardLimit ? p.CardCount / 2 : 0).ToArray();
+                if (s.DiscardOwed.Any(n => n > 0))
+                {
+                    s.Phase = Phase.Discard;
+                    for (int p = 0; p < s.Players.Count; p++)
+                        if (s.DiscardOwed[p] > 0) Emit(events, "discard", p, $"{s.Players[p].Name} must discard {s.DiscardOwed[p]}.");
+                    return null;
+                }
                 s.Phase = Phase.MoveRobber;
                 Emit(events, "robber", player, $"{s.Players[player].Name} must move the robber.");
                 return null;
@@ -221,6 +235,27 @@ namespace FriendslopHexGame.Core
             return null;
         }
 
+        string Discard(int player, int[] cards, List<GameEvent> events)
+        {
+            var s = State;
+            if (s.Phase != Phase.Discard) return "There's nothing to discard now.";
+            if (player < 0 || player >= s.Players.Count || s.DiscardOwed[player] == 0) return "You don't need to discard.";
+            if (cards == null || cards.Length != RulesetConfig.ResourceCount || cards.Any(c => c < 0)) return "Pick the cards to discard.";
+            var p = s.Players[player];
+            if (cards.Sum() != s.DiscardOwed[player]) return $"Discard exactly {s.DiscardOwed[player]} cards.";
+            for (int r = 0; r < cards.Length; r++)
+                if (cards[r] > p.Cards[r]) return $"You don't have {cards[r]} {ResourceNames[r]}.";
+            for (int r = 0; r < cards.Length; r++) p.Cards[r] -= cards[r];
+            s.DiscardOwed[player] = 0;
+            Emit(events, "discard", player, $"{p.Name} discarded {cards.Sum()}.");
+            if (s.DiscardOwed.All(n => n == 0))
+            {
+                s.Phase = Phase.MoveRobber;
+                Emit(events, "robber", s.Current, $"{s.Players[s.Current].Name} must move the robber.");
+            }
+            return null;
+        }
+
         string BankTrade(int player, int give, int get, List<GameEvent> events)
         {
             var s = State;
@@ -243,6 +278,7 @@ namespace FriendslopHexGame.Core
             s.Turn++;
             s.Phase = Phase.Roll;
             Emit(events, "turn", s.Current, $"{s.Players[s.Current].Name}'s turn.");
+            CheckWin(s.Current, events);   // points gained on someone else's turn (Longest Road) count now
             return null;
         }
 
@@ -253,6 +289,30 @@ namespace FriendslopHexGame.Core
             s.Winner = player;
             s.Phase = Phase.GameOver;
             Emit(events, "win", player, $"{s.Players[player].Name} wins with {s.Players[player].VictoryPoints} points!");
+        }
+
+        /// <summary>
+        /// Recomputes every road length and moves the Longest Road bonus: the holder keeps it while still tied for
+        /// longest; otherwise it goes to a single longest player at or above the minimum, or to nobody on a tie.
+        /// </summary>
+        void UpdateLongestRoad(List<GameEvent> events)
+        {
+            var s = State;
+            for (int p = 0; p < s.Players.Count; p++) s.Players[p].RoadLength = Rules.LongestRoadLength(s, p);
+            int holder = s.Players.FindIndex(p => p.LongestRoad);
+            int best = s.Players.Max(p => p.RoadLength);
+            if (best < s.Rules.LongestRoadMin) best = int.MaxValue;   // nobody qualifies
+            if (holder >= 0 && s.Players[holder].RoadLength >= s.Rules.LongestRoadMin && s.Players[holder].RoadLength == best) return;
+            var leaders = Enumerable.Range(0, s.Players.Count).Where(p => s.Players[p].RoadLength == best).ToList();
+            int next = leaders.Count == 1 ? leaders[0] : -1;
+            if (next == holder) return;
+            if (holder >= 0) s.Players[holder].LongestRoad = false;
+            if (next >= 0)
+            {
+                s.Players[next].LongestRoad = true;
+                Emit(events, "longest", next, $"{s.Players[next].Name} has the Longest Road ({s.Players[next].RoadLength}).");
+            }
+            else if (holder >= 0) Emit(events, "longest", holder, $"{s.Players[holder].Name} lost the Longest Road.");
         }
 
         static void Pay(PlayerState p, int[] cost)

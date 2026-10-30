@@ -1,5 +1,7 @@
 # Art → Codex handoff
 
+> **Start with `/CODEX_HANDOFF.md`** (repo root): the current state of the whole project. This file is the round-by-round log.
+
 _Last updated 2026-10-30 by Claude._
 
 Claude owns the art (`Assets/Art`, `assets_src/`) and Codex owns the code. Claude edits code only with the user's explicit permission, and records it here. Everything below is finished, imported and checked in the Unity editor, and the code that turns it on is in place (see "Done by Claude").
@@ -118,6 +120,10 @@ Tested: 12/12 EditMode. Live: robber drag driven by Input System mouse events (p
 ### Round 11 (2026-10-30): fan arch fix, lower hand and camera
 - Bug fix: `GUIUtility.RotateAroundPivot` takes screen pixels, but pivots were in scaled GUI units, so rotated cards drifted whenever the window wasn't 900 px tall. All rotations now go through `OnlineGame.RotateGui` (pivot multiplied by `GUI.matrix`).
 - Fan: pivot radius 330, 7° apart (max 50°), drawn at `RefHeight - 225` so it arches along the bottom without covering the board. Seat camera pitch 27, focus height 1.4.
+
+### Round 12 (2026-10-30): Esc menu + settings, rules fixes
+- `GameSettings.cs` (new) and the Esc menu in `OnlineGame` (Resume / Settings / Controls / Leave / Quit). The main menu has Settings too.
+- Rules: discard half on a 7 (`Phase.Discard`), Longest Road (+2 VP), win check at turn start. Details are in `/CODEX_HANDOFF.md` §1. EditMode 15/15.
 
 ## Unchanged (no code impact)
 - Placement heights: `PlateTop 0.226`, `TokenFace 0.343`, `PadTop 0.215`, `LaneFloor 0.151`. All pivots are bottom-centre.

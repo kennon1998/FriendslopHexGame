@@ -15,6 +15,10 @@ namespace FriendslopHexGame.Core
         public const int ResourceCount = 5;
 
         public int VictoryPoints = 10;
+        /// <summary>On a 7, anyone holding more than this many cards discards half (rounded down).</summary>
+        public int DiscardLimit = 7;
+        /// <summary>Longest Road: minimum length and its victory points.</summary>
+        public int LongestRoadMin = 5, LongestRoadPoints = 2;
         public int BankRate = 4;
         public int GenericHarborRate = 3;
         public int ResourceHarborRate = 2;
