@@ -11,7 +11,7 @@ namespace FriendslopHexGame.Game
         readonly Texture2D[] cardArt = new Texture2D[RulesetConfig.ResourceCount];
         readonly int[] selectedCards = new int[RulesetConfig.ResourceCount];
         bool cardArtLoaded, showCosts, actionPending;
-        float pendingSince, diceStarted = -10f;
+        float diceStarted = -10f;
         int lastRollTurn = -1, finalDie1, finalDie2;
         Vector2 handScroll;
         Texture2D pipTexture;

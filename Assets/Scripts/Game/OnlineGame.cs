@@ -103,7 +103,7 @@ namespace FriendslopHexGame.Game
         void Act(GameAction action)
         {
             if (actionPending || DiceAnimating || !MyTurn) return;
-            if (!localTest && !net.IsHost) { actionPending = true; pendingSince = Time.unscaledTime; }
+            if (!localTest && !net.IsHost) { actionPending = true; }
             if (localTest || net.IsHost) Run(mySeat, action);
             else net.SendAction(JsonConvert.SerializeObject(action));
             if (action.Type != ActionType.BankTrade) tool = Tool.None;
@@ -158,7 +158,6 @@ namespace FriendslopHexGame.Game
                 nextBotAction = Time.unscaledTime + 0.45f;
                 if (action != null) Run(S.Current, action);
             }
-            if (actionPending && Time.unscaledTime - pendingSince > 5f) { actionPending = false; Toast("No response yet. Please try again."); }
             UpdateTargets();
             if (!MyTurn || DiceAnimating || actionPending || trading) return;
             var mouse = Mouse.current;
