@@ -16,9 +16,9 @@ namespace FriendslopHexGame.Game
 
         // Seat view: a tall player sitting at one side of the hexagon (yaw 0 faces the side toward -Z), eye about
         // 10 units above the table and just behind its edge, looking down over the whole board. Tested at 40° vertical FOV.
-        const float SeatPitch = 33f, SeatDistanceStandard = 16f, SeatDistanceExtended = 18.5f, ReturnSpeed = 8f;   // seated: board plus the players across the table
+        const float SeatPitch = 27f, SeatDistanceStandard = 16f, SeatDistanceExtended = 18.5f, ReturnSpeed = 8f;   // seated: board plus the players across the table
         /// <summary>How far the look-at point sits toward the player, so the board clears the card hand at the bottom.</summary>
-        const float SeatFocusTowardPlayer = 0.4f, SeatFocusHeight = 2.2f;
+        const float SeatFocusTowardPlayer = 0.4f, SeatFocusHeight = 1.4f;
         /// <summary>The point the camera orbits and looks at.</summary>
         public Vector3 Focus;
         static readonly int[][] SeatSides =

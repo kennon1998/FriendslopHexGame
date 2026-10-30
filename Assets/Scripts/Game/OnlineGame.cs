@@ -530,7 +530,7 @@ namespace FriendslopHexGame.Game
                 var card = rects[i];
                 float angle = angles[i];
                 if (i == hovered) { card.y -= 26; angle = 0; }
-                GUIUtility.RotateAroundPivot(angle, card.center);
+                RotateGui(angle, card.center);
                 Box(new Rect(card.x + 4, card.y + 5, card.width, card.height), new Color(0, 0, 0, 0.35f));
                 if (back != null) GUI.DrawTexture(card, back, ScaleMode.StretchToFill);
                 else Box(card, new Color(0.62f, 0.22f, 0.12f));
@@ -543,6 +543,12 @@ namespace FriendslopHexGame.Game
                 stealFrom = -1;
             }
         }
+        /// <summary>
+        /// Rotates following GUI drawing about a point given in scaled GUI units. RotateAroundPivot expects screen pixels,
+        /// so without converting, rotations drift whenever the window isn't the 900-px reference height.
+        /// </summary>
+        static void RotateGui(float angle, Vector2 guiPoint) =>
+            GUIUtility.RotateAroundPivot(angle, GUI.matrix.MultiplyPoint3x4(guiPoint));
         // ---- building costs card with Buy buttons ----
 
         /// <summary>Buy button areas on the building-costs art (fractions of the 1136×1385 image): road, settlement, city, development card.</summary>
@@ -606,7 +612,7 @@ namespace FriendslopHexGame.Game
 
             // The card hands (and the cards) drop below the screen while the third hand moves the robber.
             float lowered = Mathf.SmoothStep(0, 1, cardsDown) * 420;
-            if (lowered < 400) DrawHand(new Rect(w / 2 - 300, RefHeight - 330 + lowered, 600, 250), me);   // high enough that both holding hands show
+            if (lowered < 400) DrawHand(new Rect(w / 2 - 300, RefHeight - 225 + lowered, 600, 250), me);   // low, so the arch leaves the board clear   // high enough that both holding hands show
 
             // Dice
             var dice = new Rect(r.x + 8, r.y + 12, 100, 90);
@@ -643,9 +649,9 @@ namespace FriendslopHexGame.Game
             }
             // Held like a hand of playing cards: every card turns about one point well below the hand, so they arc
             // and overlap with each card's left edge and corner showing. The spread tightens as the hand grows.
-            const float width = 122, height = 176, Radius = 430, MaxSpread = 36;
+            const float width = 122, height = 176, Radius = 330, MaxSpread = 50;
             int count = player.CardCount;
-            float per = count > 1 ? Mathf.Min(5.5f, MaxSpread / (count - 1)) : 0;
+            float per = count > 1 ? Mathf.Min(7f, MaxSpread / (count - 1)) : 0;
             var pivot = new Vector2(area.center.x, area.y + 40 + height / 2 + Radius);
             var rects = new Rect[count];
             var resources = new int[count];
@@ -721,7 +727,7 @@ namespace FriendslopHexGame.Game
                 float outerU = right ? FingerCentreU + FingerWidthU / 2 : 1 - (FingerCentreU + FingerWidthU / 2);
                 float x = right ? card.xMax - FingerInset - outerU * size : card.x + FingerInset - outerU * size;
                 var rect = new Rect(x, card.y + FingerTop - FingerTopV * size, size, size);
-                GUIUtility.RotateAroundPivot(angle, card.center);
+                RotateGui(angle, card.center);
                 GUI.DrawTextureWithTexCoords(rect, layer, right ? new Rect(0, 0, 1, 1) : new Rect(1, 0, -1, 1));
                 GUI.matrix = matrix;
             }
@@ -741,7 +747,7 @@ namespace FriendslopHexGame.Game
                 cardArtLoaded = true;
             }
             var matrix = GUI.matrix;
-            GUIUtility.RotateAroundPivot(angle, card.center);
+            RotateGui(angle, card.center);
             Box(new Rect(card.x + 4, card.y + 5, card.width, card.height), new Color(0, 0, 0, 0.35f));
             Box(card, raised ? Color.white : new Color(0.93f, 0.87f, 0.72f));
             var inner = new Rect(card.x + 4, card.y + 4, card.width - 8, card.height - 8);

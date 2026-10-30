@@ -115,6 +115,10 @@ Tested: 12/12 EditMode. Live: robber drag driven by Input System mouse events (p
 - New `Assets/Art/Shaders/S_OutlineHull.shader` (`Friendslop/Outline Hull`, URP inverted hull) + `M_OutlineHull` (width 0.1; skinned meshes bake scale in) on `ModelKit.OutlineHull`. `TablePlayers.InkBody` swaps each dummy to URP Lit with the pack's palette texture (keeping its per-colour offset) tinted 0.62 darker and adds the outline as an extra material slot.
 - Hand fan: cards now rotate about one pivot 430 below the hand (5.5° apart, max 36° spread), overlapping like a held hand of playing cards; the hovered card slides out along its own tilt.
 
+### Round 11 (2026-10-30): fan arch fix, lower hand and camera
+- Bug fix: `GUIUtility.RotateAroundPivot` takes screen pixels, but pivots were in scaled GUI units, so rotated cards drifted whenever the window wasn't 900 px tall. All rotations now go through `OnlineGame.RotateGui` (pivot multiplied by `GUI.matrix`).
+- Fan: pivot radius 330, 7° apart (max 50°), drawn at `RefHeight - 225` so it arches along the bottom without covering the board. Seat camera pitch 27, focus height 1.4.
+
 ## Unchanged (no code impact)
 - Placement heights: `PlateTop 0.226`, `TokenFace 0.343`, `PadTop 0.215`, `LaneFloor 0.151`. All pivots are bottom-centre.
 - Roads are still about 0.66 long and at most 0.31 wide, which fits the lane.
