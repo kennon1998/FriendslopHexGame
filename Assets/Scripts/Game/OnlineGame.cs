@@ -237,24 +237,60 @@ namespace FriendslopHexGame.Game
                 }
                 if (target >= 0 && target != S.Robber) Act(GameAction.Of(ActionType.MoveRobber, target));
                 board.Sync(S);   // set it down on the new hex, or back where it was
-                if (grabHand != null) grabHand.position = robber.position + Vector3.up * RobberHead;
+                ShowHand(robber);   // hand lets go on the spot, then disappears
+                handHideAt = Time.time + HandLinger;
             }
             return true;
         }
+
+        /// <summary>
+        /// Pinch-from-above pose for the rigged Simple Hands model: bone → rotation added to its rest pose. Fingers curl
+        /// toward the palm with negative X (the back of the hand faces +Y, fingers point -Z, wrist +Z).
+        /// </summary>
+        static readonly (string bone, Vector3 euler)[] GrabPose =
+        {
+            ("IndexFinger", new Vector3(-40, 0, 0)), ("Index2", new Vector3(-55, 0, 0)), ("Index3", new Vector3(-35, 0, 0)),
+            ("MiddleFinger", new Vector3(-42, 0, 0)), ("Middle2", new Vector3(-58, 0, 0)), ("Middle3", new Vector3(-35, 0, 0)),
+            ("RingFinger", new Vector3(-45, 0, 0)), ("Ring2", new Vector3(-58, 0, 0)), ("Ring3", new Vector3(-35, 0, 0)),
+            ("LittleFinger", new Vector3(-48, 0, 0)), ("Little2", new Vector3(-55, 0, 0)), ("Little3", new Vector3(-35, 0, 0)),
+            ("Thumb", new Vector3(-40, 0, 0)), ("Thumb2", new Vector3(-30, 0, 0)),
+        };
+        const float GrabHandScale = 0.9f;
+        /// <summary>Where the fingertips meet, in the hand's local space (the robber's head goes here).</summary>
+        Vector3 gripLocal;
 
         void ShowHand(Transform robber)
         {
             if (grabHand == null)
             {
-                var prefab = ModelKit.Instance != null ? ModelKit.Instance.Get("SM_HandGrab") : null;
-                if (prefab == null) return;
-                grabHand = Instantiate(prefab, board.transform).transform;
+                var kit = ModelKit.Instance;
+                if (kit != null && kit.GrabHandPrefab != null)
+                {
+                    grabHand = Instantiate(kit.GrabHandPrefab, board.transform).transform;
+                    var animator = grabHand.GetComponent<Animator>();
+                    if (animator != null) animator.enabled = false;   // keep the pose set below
+                    var bones = grabHand.GetComponentsInChildren<Transform>().ToDictionary(t => t.name);
+                    foreach (var (bone, euler) in GrabPose)
+                        if (bones.TryGetValue(bone, out var t)) t.localRotation *= Quaternion.Euler(euler);
+                    grabHand.localScale = Vector3.one * GrabHandScale;
+                    var tips = new[] { "Index3", "Middle3", "Ring3", "Little3", "Thumb2" }.Where(bones.ContainsKey).Select(n => bones[n].position).ToList();
+                    gripLocal = grabHand.InverseTransformPoint(tips.Aggregate(Vector3.zero, (a, b) => a + b) / tips.Count);
+                }
+                else
+                {
+                    var prefab = kit != null ? kit.Get("SM_HandGrab") : null;   // fallback: the simple built-in hand
+                    if (prefab == null) return;
+                    grabHand = Instantiate(prefab, board.transform).transform;
+                    gripLocal = Vector3.zero;
+                }
                 grabHand.name = "Grab hand";
             }
             handHideAt = -1;
             grabHand.gameObject.SetActive(true);
-            // The model's wrist points along +Z; turn it so the arm reaches in from the player's side.
-            grabHand.SetPositionAndRotation(robber.position + Vector3.up * RobberHead, Quaternion.Euler(0, rig.Yaw + 180f, 0));
+            // The wrist points along +Z; turn it so the arm reaches in from the player's side, fingertips around the robber's head.
+            var turn = Quaternion.Euler(0, rig.Yaw + 180f, 0);
+            grabHand.rotation = turn;
+            grabHand.position = robber.position + Vector3.up * RobberHead - grabHand.TransformVector(gripLocal);
         }
 
         /// <summary>Which spots to mark: forced by setup and the robber, otherwise the chosen build tool.</summary>
@@ -457,7 +493,7 @@ namespace FriendslopHexGame.Game
                 }
             // A hand holds the fan: palm and fingers behind the cards, thumb across the front.
             var kit = ModelKit.Instance;
-            var handRect = new Rect(area.center.x - 80, area.y + 96, 160, 200);
+            var handRect = new Rect(area.center.x - 135, area.y + 40, 270, 270);   // palm behind the lower fan, thumb over the cards
             if (kit != null && kit.HandBack != null) GUI.DrawTexture(handRect, kit.HandBack, ScaleMode.ScaleToFit);
             for (int i = 0; i < count; i++)
                 if (i != hovered) DrawResourceCard(rects[i], resources[i], angles[i], false);

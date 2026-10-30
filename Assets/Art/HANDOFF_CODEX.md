@@ -73,6 +73,12 @@ Tested: 12/12 EditMode. Live: hosted a real session (join code issued), added 2 
 
 Tested: 12/12 EditMode. Live: robber drag driven by Input System mouse events (picked up, hand followed, dropped on hex 9, phase advanced to Main, hand hid). Seat view, hand, tokens, harbors and the hosted lobby (with 2 bots) captured.
 
+### Round 4 (2026-10-30): Asset Store "Stylized - Simple Hands"
+- The user imported **Stylized - Simple Hands** (Asset Store) into `Assets/SimpleHands/`. Committed as-is, under the Asset Store EULA; the repo is private, so keep it that way if it ships with the pack.
+- `ModelKit.GrabHandPrefab` = `SimpleHands/Prefabs/WhiteHand.prefab` (set by Rebuild Model Kit).
+- `OnlineGame.ShowHand` now uses that rigged hand for the robber drag. The Animator is disabled, and `GrabPose` bone deltas curl the fingers into a pinch (fingers curl with −X; the back of the hand is +Y, fingers −Z, wrist +Z). The hand is scaled 0.9, and the fingertip centre is placed on the robber's head. Falls back to `SM_HandGrab` if the pack is missing.
+- `T_UI_HandBack` / `T_UI_HandThumb` were re-rendered from the same rigged hand in a card-holding pose (palm forward, thumb folded across). The thumb layer keeps only triangles weighted to the thumb bones. Drawn at 270×270 behind and in front of the fan.
+
 ## Unchanged (no code impact)
 - Placement heights: `PlateTop 0.226`, `TokenFace 0.343`, `PadTop 0.215`, `LaneFloor 0.151`. All pivots are bottom-centre.
 - Roads are still about 0.66 long and at most 0.31 wide, which fits the lane.

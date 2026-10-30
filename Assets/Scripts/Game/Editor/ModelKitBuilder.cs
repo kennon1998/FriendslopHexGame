@@ -43,6 +43,7 @@ namespace FriendslopHexGame.Game.Editor
             kit.PiecePreviews = PieceSets.ColourNames.Select(c => UiTexture("T_UI_Piece_" + c)).ToArray();
             kit.BoardPreviewStandard = UiTexture("T_UI_Board_Standard");
             kit.BoardPreviewExtended = UiTexture("T_UI_Board_Extended");
+            kit.GrabHandPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/SimpleHands/Prefabs/WhiteHand.prefab");
             kit.HandBack = UiTexture("T_UI_HandBack");
             kit.HandThumb = UiTexture("T_UI_HandThumb");
             kit.RoomSkybox =AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Materials/M_RoomSkybox.mat");
