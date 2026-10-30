@@ -401,6 +401,7 @@ namespace FriendslopHexGame.Game
             }
             if (trading) DrawTrade(w);
             if (MyTurn && S.Phase == Phase.StealCard) DrawSteal(w);
+            DrawHarborTip();
 
             string banner = Banner();
             var bannerRect = new Rect(w / 2 - 330, 16, 660, 50);
@@ -549,6 +550,67 @@ namespace FriendslopHexGame.Game
         /// </summary>
         static void RotateGui(float angle, Vector2 guiPoint) =>
             GUIUtility.RotateAroundPivot(angle, GUI.matrix.MultiplyPoint3x4(guiPoint));
+        // ---- harbor hover: big readout of the trade at the port under the mouse ----
+
+        /// <summary>Distance of the harbor chip along its pier (matches BoardView).</summary>
+        const float HarborChipOut = 0.95f, HarborHoverRadius = 52;
+
+        void DrawHarborTip()
+        {
+            if (S == null || rig == null || Event.current.type != EventType.Repaint && Event.current.type != EventType.Layout) return;
+            var mouse = Mouse.current;
+            if (mouse == null) return;
+            Vector2 pointer = ToGui(new Vector2(mouse.position.ReadValue().x, Screen.height - mouse.position.ReadValue().y));
+            var topo = S.Topo();
+            Harbor best = null;
+            float bestDist = HarborHoverRadius;
+            foreach (var h in S.Harbors)
+            {
+                var e = topo.Edges[h.Edge];
+                var (ox, oz) = topo.Outward(h.Edge);
+                var world = new Vector3((float)(e.MidX + ox * HarborChipOut), 0.45f, (float)(e.MidZ + oz * HarborChipOut));
+                var sp = rig.Camera.WorldToScreenPoint(world);
+                if (sp.z <= 0) continue;
+                float d = Vector2.Distance(ToGui(new Vector2(sp.x, Screen.height - sp.y)), pointer);
+                if (d < bestDist) { bestDist = d; best = h; }
+            }
+            if (best == null) return;
+
+            bool generic = best.Resource < 0;
+            int rate = generic ? S.Rules.GenericHarborRate : S.Rules.ResourceHarborRate;
+            var edge = topo.Edges[best.Edge];
+            bool mine = mySeat >= 0 && (S.VertexOwner[edge.A] == mySeat || S.VertexOwner[edge.B] == mySeat);
+            string what = generic ? "any resource" : Engine.ResourceNames[best.Resource];
+
+            var r = new Rect(pointer.x + 24, pointer.y - 150, 300, 200);
+            if (r.xMax > Screen.width / (Screen.height / RefHeight) - 8) r.x = pointer.x - 24 - r.width;
+            if (r.y < 8) r.y = 8;
+            Box(new Rect(r.x + 5, r.y + 6, r.width, r.height), new Color(0, 0, 0, 0.35f));
+            Box(r, new Color(0.10f, 0.08f, 0.07f, 0.95f));
+            Box(new Rect(r.x, r.y, r.width, 6), mine ? new Color(0.32f, 0.78f, 0.36f) : Cream);
+
+            // Card art (or "ANY") on the left, the ratio large on the right.
+            var art = new Rect(r.x + 16, r.y + 20, 88, 126);
+            if (!generic)
+            {
+                if (!cardArtLoaded) { for (int i = 0; i < cardArt.Length; i++) cardArt[i] = Resources.Load<Texture2D>("Cards/" + CardArtNames[i]); cardArtLoaded = true; }
+                Box(art, ResourceColour(best.Resource));
+                if (cardArt[best.Resource] != null) GUI.DrawTexture(art, cardArt[best.Resource], ScaleMode.ScaleAndCrop);
+            }
+            else
+            {
+                Box(art, new Color(0.93f, 0.87f, 0.72f));
+                GUI.Label(art, "ANY", new GUIStyle(Label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(0.15f, 0.12f, 0.1f) } });
+            }
+            GUI.Label(new Rect(art.xMax + 8, r.y + 14, r.xMax - art.xMax - 16, 80), $"{rate} : 1",
+                new GUIStyle(Label) { fontSize = 56, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter });
+            GUI.Label(new Rect(art.xMax + 8, r.y + 92, r.xMax - art.xMax - 16, 30), generic ? "Port" : $"{Engine.ResourceNames[best.Resource]} port",
+                new GUIStyle(Label) { fontSize = 20, alignment = TextAnchor.MiddleCenter });
+            GUI.Label(new Rect(r.x + 12, r.y + 150, r.width - 24, 26), generic ? $"Trade {rate} of one resource for 1 of any" : $"Trade {rate} {what} for 1 of any resource",
+                new GUIStyle(Label) { fontSize = 16, alignment = TextAnchor.MiddleCenter });
+            GUI.Label(new Rect(r.x + 12, r.y + 172, r.width - 24, 24), mine ? "✓ You own this port" : "Build a settlement here to use it",
+                new GUIStyle(Label) { fontSize = 15, alignment = TextAnchor.MiddleCenter, normal = { textColor = mine ? new Color(0.45f, 0.9f, 0.5f) : new Color(0.8f, 0.78f, 0.72f) } });
+        }
         // ---- building costs card with Buy buttons ----
 
         /// <summary>Buy button areas on the building-costs art (fractions of the 1136×1385 image): road, settlement, city, development card.</summary>
