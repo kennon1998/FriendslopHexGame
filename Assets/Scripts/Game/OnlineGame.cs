@@ -14,7 +14,7 @@ namespace FriendslopHexGame.Game
     /// actions and broadcasts the full state after each change. Clients only draw the state they receive and send
     /// their clicks to the host as actions. The HUD shows players, the local hand, dice, the log and the build buttons.
     /// </summary>
-    public sealed class OnlineGame : MonoBehaviour
+    public sealed partial class OnlineGame : MonoBehaviour
     {
         enum Tool { None, Road, Settlement, City }
 
@@ -89,9 +89,10 @@ namespace FriendslopHexGame.Game
                 board = new GameObject("Game Board").AddComponent<BoardView>();
                 board.Build(s);
             }
+            ObserveTabletopState(s);
             S = s;
             board.Sync(s);
-            if (!MyTurn) tool = Tool.None;
+            if (!MyTurn || S.Phase != Phase.Main) { tool = Tool.None; trading = false; Array.Clear(selectedCards, 0, selectedCards.Length); }
             shownTargets = null;
         }
 
@@ -101,6 +102,8 @@ namespace FriendslopHexGame.Game
 
         void Act(GameAction action)
         {
+            if (actionPending || DiceAnimating || !MyTurn) return;
+            if (!localTest && !net.IsHost) { actionPending = true; pendingSince = Time.unscaledTime; }
             if (localTest || net.IsHost) Run(mySeat, action);
             else net.SendAction(JsonConvert.SerializeObject(action));
             if (action.Type != ActionType.BankTrade) tool = Tool.None;
@@ -139,6 +142,7 @@ namespace FriendslopHexGame.Game
 
         void Toast(string text)
         {
+            actionPending = false;
             toast = text;
             toastUntil = Time.time + 3f;
         }
@@ -148,13 +152,15 @@ namespace FriendslopHexGame.Game
         void Update()
         {
             if (S == null || board == null) return;
-            if (localTest && !MyTurn && S.Phase != Phase.GameOver && Time.unscaledTime >= nextBotAction)
+            if (localTest && !DiceAnimating && !MyTurn && S.Phase != Phase.GameOver && Time.unscaledTime >= nextBotAction)
             {
                 var action = TestBot.Choose(S);
                 nextBotAction = Time.unscaledTime + 0.45f;
                 if (action != null) Run(S.Current, action);
             }
+            if (actionPending && Time.unscaledTime - pendingSince > 5f) { actionPending = false; Toast("No response yet. Please try again."); }
             UpdateTargets();
+            if (!MyTurn || DiceAnimating || actionPending || trading) return;
             var mouse = Mouse.current;
             if (mouse == null || !mouse.leftButton.wasPressedThisFrame || OverHud(mouse.position.ReadValue())) return;
             var ray = rig.Camera.ScreenPointToRay(mouse.position.ReadValue());
@@ -181,7 +187,7 @@ namespace FriendslopHexGame.Game
             PickKind kind = PickKind.Vertex;
             IEnumerable<int> targets = null;
             string key = "none";
-            if (MyTurn)
+            if (MyTurn && !DiceAnimating && !actionPending && !trading)
             {
                 if (S.Phase == Phase.SetupSettlement || (S.Phase == Phase.Main && tool == Tool.Settlement))
                 {
@@ -244,10 +250,11 @@ namespace FriendslopHexGame.Game
             DrawBar(w);
             if (localTest)
             {
-                var testPanel = Hud(new Rect(16, RefHeight - 200, 300, 54));
+                var testPanel = Hud(new Rect(16, RefHeight - 320, 300, 54));
                 if (Btn(new Rect(testPanel.x + 8, testPanel.y + 8, 284, 38), "Leave test / back to menu")) Leave();
             }
             if (trading) DrawTrade(w);
+            else if (showCosts) DrawCosts(w);
 
             string banner = Banner();
             var bannerRect = new Rect(w / 2 - 330, 16, 660, 50);
@@ -303,105 +310,6 @@ namespace FriendslopHexGame.Game
             var r = Hud(new Rect(w - 376, 16, 360, 30 + 26 * S.Log.Count));
             var style = new GUIStyle(Label) { fontSize = 16 };
             for (int i = 0; i < S.Log.Count; i++) GUI.Label(new Rect(r.x + 12, r.y + 12 + 26 * i, r.width - 24, 26), S.Log[i], style);
-        }
-
-        void DrawBar(float w)
-        {
-            var r = Hud(new Rect(w / 2 - 480, RefHeight - 130, 960, 114));
-            if (mySeat < 0) return;
-            var me = S.Players[mySeat];
-
-            // Hand
-            for (int res = 0; res < RulesetConfig.ResourceCount; res++)
-            {
-                var card = new Rect(r.x + 12 + 76 * res, r.y + 12, 68, 90);
-                DrawResourceCard(card, res, me.Cards[res]);
-            }
-
-            // Dice
-            var dice = new Rect(r.x + 404, r.y + 12, 120, 90);
-            GUI.Label(dice, S.Die1 > 0 ? $"{S.Die1} + {S.Die2}\n= {S.DiceTotal}" : "-", new GUIStyle(Label) { fontSize = 24, alignment = TextAnchor.MiddleCenter });
-
-            // Buttons
-            bool main = MyTurn && S.Phase == Phase.Main;
-            float bx = r.x + 540;
-            if (MyTurn && S.Phase == Phase.Roll)
-            {
-                if (Btn(new Rect(bx, r.y + 12, 404, 90), "Roll dice")) Act(GameAction.Of(ActionType.Roll));
-                return;
-            }
-            ToolButton(new Rect(bx, r.y + 12, 98, 42), "Road", Tool.Road, main && Rules.LegalRoads(S, mySeat).Any());
-            ToolButton(new Rect(bx + 102, r.y + 12, 98, 42), "Settle", Tool.Settlement, main && Rules.LegalSettlements(S, mySeat).Any());
-            ToolButton(new Rect(bx + 204, r.y + 12, 98, 42), "City", Tool.City, main && Rules.LegalCities(S, mySeat).Any());
-            if (Btn(new Rect(bx + 306, r.y + 12, 98, 42), trading ? "Close" : "Trade", main)) trading = !trading;
-            if (Btn(new Rect(bx, r.y + 60, 404, 42), "End turn", main))
-            {
-                trading = false;
-                Act(GameAction.Of(ActionType.EndTurn));
-            }
-            if (!main) trading = false;
-        }
-
-        // Resource order matches Engine.ResourceNames and the serialized player hand.
-        static readonly string[] CardArtNames = { "lumber", "brick", "wool", "grain", "ore" };
-        readonly Texture2D[] cardArt = new Texture2D[RulesetConfig.ResourceCount];
-        bool cardArtLoaded;
-
-        void DrawResourceCard(Rect rect, int resource, int count)
-        {
-            if (!cardArtLoaded)
-            {
-                for (int i = 0; i < cardArt.Length; i++)
-                    cardArt[i] = Resources.Load<Texture2D>("Cards/" + CardArtNames[i]);
-                cardArtLoaded = true;
-            }
-
-            Box(rect, ResourceColour(resource));
-            var art = cardArt[resource];
-            if (art != null) GUI.DrawTexture(rect, art, ScaleMode.ScaleToFit, true);
-
-            var badge = new Rect(rect.xMax - 36, rect.y + 2, 34, 30);
-            Box(badge, new Color(0.08f, 0.06f, 0.04f, 0.92f));
-            GUI.Label(badge, count.ToString(), new GUIStyle(Label)
-            {
-                fontSize = 23, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter
-            });
-
-            var caption = new Rect(rect.x, rect.yMax - 22, rect.width, 22);
-            Box(caption, new Color(0.08f, 0.06f, 0.04f, 0.92f));
-            GUI.Label(caption, Engine.ResourceNames[resource], new GUIStyle(Label)
-            {
-                fontSize = 14, alignment = TextAnchor.MiddleCenter
-            });
-        }
-
-        void ToolButton(Rect r, string text, Tool which, bool enabled)
-        {
-            var old = GUI.backgroundColor;
-            if (tool == which) GUI.backgroundColor = Color.yellow;
-            if (Btn(r, text, enabled)) tool = tool == which ? Tool.None : which;
-            GUI.backgroundColor = old;
-        }
-
-        void DrawTrade(float w)
-        {
-            var me = S.Players[mySeat];
-            var r = Hud(new Rect(w / 2 - 260, RefHeight - 330, 520, 190));
-            GUI.Label(new Rect(r.x + 12, r.y + 8, 100, 30), "Give", Label);
-            GUI.Label(new Rect(r.x + 12, r.y + 70, 100, 30), "Get", Label);
-            for (int res = 0; res < RulesetConfig.ResourceCount; res++)
-            {
-                int rate = Rules.TradeRate(S, mySeat, res);
-                var old = GUI.backgroundColor;
-                GUI.backgroundColor = give == res ? Color.yellow : ResourceColour(res);
-                if (Btn(new Rect(r.x + 70 + 88 * res, r.y + 8, 84, 52), $"{Engine.ResourceNames[res]}\n{rate}:1", me.Cards[res] >= rate)) give = res;
-                GUI.backgroundColor = get == res ? Color.yellow : ResourceColour(res);
-                if (Btn(new Rect(r.x + 70 + 88 * res, r.y + 70, 84, 52), Engine.ResourceNames[res])) get = res;
-                GUI.backgroundColor = old;
-            }
-            bool ok = give >= 0 && get >= 0 && give != get && me.Cards[give] >= Rules.TradeRate(S, mySeat, give);
-            if (Btn(new Rect(r.x + 70, r.y + 132, 436, 46), "Trade with the bank", ok))
-                Act(new GameAction { Type = ActionType.BankTrade, Give = give, Get = get });
         }
 
         void DrawEnd(float w)
