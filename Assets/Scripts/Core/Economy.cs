@@ -9,7 +9,7 @@ namespace FriendslopHexGame.Core
         static void InitializeEconomy(GameState s, Random random)
         {
             bool extended = s.Board.HexCount > 19;
-            s.Bank = Enumerable.Repeat(extended ? s.Rules.ExtendedBankSupply : s.Rules.StandardBankSupply, 5).ToArray();
+            s.Bank = Enumerable.Repeat(extended ? s.Rules.ExtendedBankSupply : s.Rules.StandardBankSupply, RulesetConfig.ResourceCount).ToArray();
             void Add(DevelopmentKind kind, int count) { for (int i = 0; i < count; i++) s.DevelopmentDeck.Add(kind); }
             Add(DevelopmentKind.Knight, extended ? 20 : 14);
             Add(DevelopmentKind.VictoryPoint, 5);
@@ -47,12 +47,12 @@ namespace FriendslopHexGame.Core
             if (card.Kind == DevelopmentKind.VictoryPoint) return "Victory point cards count automatically when you can win.";
             if (s.DevelopmentPlayed) return "Only one development card per action window.";
             if (card.BoughtWindow >= s.Turn) return "That card was bought in this action window.";
-            if (card.Kind == DevelopmentKind.Monopoly && (a.Get < 0 || a.Get >= 5)) return "Choose a resource.";
+            if (card.Kind == DevelopmentKind.Monopoly && (a.Get < 0 || a.Get >= RulesetConfig.ResourceCount)) return "Choose a resource.";
             if (card.Kind == DevelopmentKind.YearOfPlenty)
             {
-                if (a.Cards == null || a.Cards.Length != 5 || a.Cards.Any(n => n < 0 || n > 2)) return "Choose resources from the bank.";
+                if (a.Cards == null || a.Cards.Length != RulesetConfig.ResourceCount || a.Cards.Any(n => n < 0 || n > 2)) return "Choose resources from the bank.";
                 int take = Math.Min(2, s.Bank.Sum());
-                if (a.Cards.Sum() != take || Enumerable.Range(0, 5).Any(r => a.Cards[r] > s.Bank[r])) return $"Choose {take} available resources.";
+                if (a.Cards.Sum() != take || Enumerable.Range(0, RulesetConfig.ResourceCount).Any(r => a.Cards[r] > s.Bank[r])) return $"Choose {take} available resources.";
             }
             if (card.Kind == DevelopmentKind.RoadBuilding)
             {
@@ -85,7 +85,7 @@ namespace FriendslopHexGame.Core
                     s.Phase = Phase.FreeRoads;
                     break;
                 case DevelopmentKind.YearOfPlenty:
-                    for (int r = 0; r < 5; r++) { s.Bank[r] -= a.Cards[r]; p.Cards[r] += a.Cards[r]; }
+                    for (int r = 0; r < RulesetConfig.ResourceCount; r++) { s.Bank[r] -= a.Cards[r]; p.Cards[r] += a.Cards[r]; }
                     break;
                 case DevelopmentKind.Monopoly:
                     foreach (var other in s.Players.Where(x => x != p)) { p.Cards[a.Get] += other.Cards[a.Get]; other.Cards[a.Get] = 0; }
@@ -101,15 +101,15 @@ namespace FriendslopHexGame.Core
             if (s.Phase != Phase.Main || s.ExtraWindow > 0) return "Only the primary player may offer domestic trades.";
             if (a.Target < 0 || a.Target >= s.Players.Count || a.Target == player) return "Choose another player.";
             if (!ValidBundle(a.Cards) || !ValidBundle(a.Receive)) return "Both players must give at least one card.";
-            if (Enumerable.Range(0, 5).Any(r => a.Cards[r] > 0 && a.Receive[r] > 0)) return "A resource cannot be on both sides of a trade.";
+            if (Enumerable.Range(0, RulesetConfig.ResourceCount).Any(r => a.Cards[r] > 0 && a.Receive[r] > 0)) return "A resource cannot be on both sides of a trade.";
             if (!Has(s.Players[player], a.Cards)) return "You do not hold the offered cards.";
             s.Trade = new TradeOffer { Id = ++s.NextTradeId, From = player, To = a.Target, Give = (int[])a.Cards.Clone(), Receive = (int[])a.Receive.Clone() };
             Emit(events, "offer", player, $"{s.Players[player].Name} offered a trade to {s.Players[a.Target].Name}.");
             return null;
         }
 
-        static bool ValidBundle(int[] cards) => cards != null && cards.Length == 5 && cards.All(n => n >= 0 && n <= 1000) && cards.Any(n => n > 0);
-        static bool Has(PlayerState p, int[] cards) => Enumerable.Range(0, 5).All(r => p.Cards[r] >= cards[r]);
+        static bool ValidBundle(int[] cards) => cards != null && cards.Length == RulesetConfig.ResourceCount && cards.All(n => n >= 0 && n <= 1000) && cards.Any(n => n > 0);
+        static bool Has(PlayerState p, int[] cards) => Enumerable.Range(0, RulesetConfig.ResourceCount).All(r => p.Cards[r] >= cards[r]);
 
         string RespondTrade(int player, GameAction a, List<GameEvent> events)
         {
@@ -118,7 +118,7 @@ namespace FriendslopHexGame.Core
             if (t == null || t.Id != a.OfferId || t.To != player || t.From != s.Current || s.Phase != Phase.Main || s.ExtraWindow > 0) return "That offer is no longer available.";
             if (a.Type == ActionType.RejectTrade) { s.Trade = null; return null; }
             if (!Has(s.Players[t.From], t.Give) || !Has(s.Players[t.To], t.Receive)) return "A player no longer holds the offered resources.";
-            for (int r = 0; r < 5; r++)
+            for (int r = 0; r < RulesetConfig.ResourceCount; r++)
             {
                 s.Players[t.From].Cards[r] += t.Receive[r] - t.Give[r];
                 s.Players[t.To].Cards[r] += t.Give[r] - t.Receive[r];

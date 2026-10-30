@@ -13,6 +13,8 @@ namespace FriendslopHexGame.Game
     {
         enum Page { Main, Play, Join, Test, Lobby, Settings }
 
+        const string PlayerNameKey = "player.name";
+
         Page page;
         NetSession net;
         OnlineGame game;
@@ -26,7 +28,7 @@ namespace FriendslopHexGame.Game
 
         void Awake()
         {
-            playerName = PlayerPrefs.GetString("player.name", "Player");
+            playerName = PlayerPrefs.GetString(PlayerNameKey, "Player");
             rig = CameraRig.Ensure();
             gameplayCullingMask = rig.Camera.cullingMask;
             gameplayBackground = rig.Camera.backgroundColor;
@@ -59,7 +61,7 @@ namespace FriendslopHexGame.Game
 
         void SaveName()
         {
-            PlayerPrefs.SetString("player.name", playerName);
+            PlayerPrefs.SetString(PlayerNameKey, playerName);
             PlayerPrefs.Save();
         }
 

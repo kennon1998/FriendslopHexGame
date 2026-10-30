@@ -19,6 +19,7 @@ namespace FriendslopHexGame.Game
         const float SeatPitch = 27f, SeatDistanceStandard = 16f, SeatDistanceExtended = 18.5f, ReturnSpeed = 8f;   // seated: board plus the players across the table
         /// <summary>How far the look-at point sits toward the player, so the board clears the card hand at the bottom.</summary>
         const float SeatFocusTowardPlayer = 0.4f, SeatFocusHeight = 1.4f;
+        const float TopDownPitch = 90f, TopDownDistanceStandard = 26f, TopDownDistanceExtended = 31f, TopDownFocusTowardPlayer = 1.5f;
         /// <summary>The point the camera orbits and looks at.</summary>
         public Vector3 Focus;
         static readonly int[][] SeatSides =
@@ -48,10 +49,10 @@ namespace FriendslopHexGame.Game
         void ApplyView()
         {
             appliedTopDown = GameSettings.TopDownView;
-            seatPitch = appliedTopDown ? 90f : SeatPitch;
-            seatDistance = appliedTopDown ? (extendedSeat ? 31f : 26f) : (extendedSeat ? SeatDistanceExtended : SeatDistanceStandard);
+            seatPitch = appliedTopDown ? TopDownPitch : SeatPitch;
+            seatDistance = appliedTopDown ? (extendedSeat ? TopDownDistanceExtended : TopDownDistanceStandard) : (extendedSeat ? SeatDistanceExtended : SeatDistanceStandard);
             returning = false;
-            Focus = Quaternion.Euler(0, seatYaw, 0) * (appliedTopDown ? new Vector3(0, 0, -1.5f) : new Vector3(0, SeatFocusHeight, -SeatFocusTowardPlayer));
+            Focus = Quaternion.Euler(0, seatYaw, 0) * (appliedTopDown ? new Vector3(0, 0, -TopDownFocusTowardPlayer) : new Vector3(0, SeatFocusHeight, -SeatFocusTowardPlayer));
             Yaw = seatYaw;
             Pitch = seatPitch;
             Distance = seatDistance;
@@ -121,7 +122,7 @@ namespace FriendslopHexGame.Game
                     }
                 }
             }
-            if (hasSeat && appliedTopDown) Pitch = 90f;
+            if (hasSeat && appliedTopDown) Pitch = TopDownPitch;
             var rot = Quaternion.Euler(Pitch, Yaw, 0);
             transform.SetPositionAndRotation(Focus + rot * new Vector3(0, 0, -Distance), rot);
         }

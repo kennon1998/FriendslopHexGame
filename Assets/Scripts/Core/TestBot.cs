@@ -55,13 +55,13 @@ namespace FriendslopHexGame.Core
                     if (!legal) continue;
                 }
                 if (card.Kind == DevelopmentKind.Monopoly)
-                    a.Get = Enumerable.Range(0, 5).OrderByDescending(r => s.Players.Where(x => x != p).Sum(x => x.Cards[r])).First();
+                    a.Get = Enumerable.Range(0, RulesetConfig.ResourceCount).OrderByDescending(r => s.Players.Where(x => x != p).Sum(x => x.Cards[r])).First();
                 if (card.Kind == DevelopmentKind.YearOfPlenty)
                 {
-                    a.Cards = new int[5];
+                    a.Cards = new int[RulesetConfig.ResourceCount];
                     for (int n = 0; n < Math.Min(2, s.Bank.Sum()); n++)
                     {
-                        int r = Enumerable.Range(0, 5).Where(k => s.Bank[k] > a.Cards[k]).OrderBy(k => p.Cards[k] + a.Cards[k]).First();
+                        int r = Enumerable.Range(0, RulesetConfig.ResourceCount).Where(k => s.Bank[k] > a.Cards[k]).OrderBy(k => p.Cards[k] + a.Cards[k]).First();
                         a.Cards[r]++;
                     }
                 }
@@ -74,7 +74,7 @@ namespace FriendslopHexGame.Core
         {
             var t = s.Trade;
             if (t == null) return null;
-            bool affordable = Enumerable.Range(0, 5).All(r => s.Players[t.To].Cards[r] >= t.Receive[r] && s.Players[t.From].Cards[r] >= t.Give[r]);
+            bool affordable = Enumerable.Range(0, RulesetConfig.ResourceCount).All(r => s.Players[t.To].Cards[r] >= t.Receive[r] && s.Players[t.From].Cards[r] >= t.Give[r]);
             return new GameAction { Type = affordable && t.Give.Sum() >= t.Receive.Sum() ? ActionType.AcceptTrade : ActionType.RejectTrade, OfferId = t.Id };
         }
 

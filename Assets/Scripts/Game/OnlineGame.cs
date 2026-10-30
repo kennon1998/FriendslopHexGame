@@ -18,6 +18,8 @@ namespace FriendslopHexGame.Game
     {
         enum Tool { None, Road, Settlement, City }
 
+        const float BotActionDelay = 0.45f, BoardRaycastDistance = 100f;
+
         public Action Exit;
 
         NetSession net;
@@ -54,7 +56,7 @@ namespace FriendslopHexGame.Game
             int seed = Environment.TickCount;
             engine = new Engine(Engine.NewGame(new RulesetConfig(), players, seed), seed ^ 0x5eed);
             Show(engine.State);
-            nextBotAction = Time.unscaledTime + 0.45f;
+            nextBotAction = Time.unscaledTime + BotActionDelay;
         }
 
         bool Connected(int seat) => localTest || net.SeatConnected == null ||
@@ -69,7 +71,7 @@ namespace FriendslopHexGame.Game
             mySeat = net.LocalSeat;
             rig.SetSeat(Mathf.Max(0, mySeat), info.Names.Count, info.ExtendedBoard);
             botSeats = Enumerable.Range(0, info.Names.Count).Select(info.IsBot).ToArray();
-            nextBotAction = Time.unscaledTime + 0.45f;
+            nextBotAction = Time.unscaledTime + BotActionDelay;
             net.ErrorReceived += Toast;
             net.Disconnected += message => problem = message;
             if (net.IsHost)
@@ -163,7 +165,7 @@ namespace FriendslopHexGame.Game
             }
             Show(engine.State);
             if (!localTest) PublishState();
-            nextBotAction = Time.unscaledTime + 0.45f;
+            nextBotAction = Time.unscaledTime + BotActionDelay;
         }
 
         void Toast(string text)
@@ -185,12 +187,12 @@ namespace FriendslopHexGame.Game
             if (runsBots && S.Phase == Phase.Discard && Time.unscaledTime >= nextBotAction)
             {
                 int owing = Enumerable.Range(0, S.Players.Count).Where(p => IsBotSeat(p) && p < S.DiscardOwed.Length && S.DiscardOwed[p] > 0).DefaultIfEmpty(-1).First();
-                if (owing >= 0) { nextBotAction = Time.unscaledTime + 0.45f; Run(owing, TestBot.Discard(S, owing)); }
+                if (owing >= 0) { nextBotAction = Time.unscaledTime + BotActionDelay; Run(owing, TestBot.Discard(S, owing)); }
             }
             else if (runsBots && IsBotSeat(S.Current) && S.Phase != Phase.GameOver && Time.unscaledTime >= nextBotAction)
             {
                 var action = TestBot.Choose(S);
-                nextBotAction = Time.unscaledTime + 0.45f;
+                nextBotAction = Time.unscaledTime + BotActionDelay;
                 if (action != null) Run(S.Current, action);
             }
             UpdateTargets();
@@ -203,7 +205,7 @@ namespace FriendslopHexGame.Game
             if (mouse == null || UpdateRobberDrag(mouse)) return;
             if (!mouse.leftButton.wasPressedThisFrame || OverHud(mouse.position.ReadValue())) return;
             var ray = rig.Camera.ScreenPointToRay(mouse.position.ReadValue());
-            if (!Physics.Raycast(ray, out var hit, 100f)) return;
+            if (!Physics.Raycast(ray, out var hit, BoardRaycastDistance)) return;
             var pick = hit.collider.GetComponent<Pick>();
             if (pick == null) return;
             switch (pick.Kind)
@@ -273,7 +275,7 @@ namespace FriendslopHexGame.Game
                     draggingRobber = false;
                     int target = -1;
                     if (holding)
-                        foreach (var hit in Physics.RaycastAll(ray, 100f).OrderBy(h => h.distance))
+                        foreach (var hit in Physics.RaycastAll(ray, BoardRaycastDistance).OrderBy(h => h.distance))
                         {
                             var pick = hit.collider.GetComponent<Pick>();
                             if (pick != null && pick.Kind == PickKind.Hex) { target = pick.Id; break; }
