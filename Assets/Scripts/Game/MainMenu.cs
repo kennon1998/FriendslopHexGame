@@ -47,6 +47,13 @@ namespace FriendslopHexGame.Game
             rig.LockInput = false;
             rig.Camera.cullingMask = gameplayCullingMask;
             rig.Camera.backgroundColor = gameplayBackground;
+            // The room around the table: an indoor HDRI skybox when the kit has one, otherwise the dark room colour.
+            var room = ModelKit.Instance != null ? ModelKit.Instance.RoomSkybox : null;
+            if (room != null)
+            {
+                RenderSettings.skybox = room;
+                rig.Camera.clearFlags = CameraClearFlags.Skybox;
+            }
         }
 
         void SaveName()
@@ -169,30 +176,38 @@ namespace FriendslopHexGame.Game
                 GUI.DrawTexture(screen, kit.Vignette, ScaleMode.StretchToFill);
                 GUI.color = old;
             }
-            if (lobby && kit != null && kit.Title != null)
-                GUI.DrawTexture(new Rect(w / 2 - 240, 8, 480, 144), kit.Title, ScaleMode.ScaleToFit);
-            else if (backdrop == null)
+            if (lobby)
+            {
+                DrawLobby(w, kit);
+                return;
+            }
+            if (backdrop == null)
             {
                 Box(new Rect(w / 2 - 260, 60, 520, 80), new Color(0, 0, 0, 0.35f));
                 GUI.Label(new Rect(w / 2 - 260, 60, 520, 80), "Friendslop Hex Game", Title);
             }
 
-            // Main menu panel sits below the painted logo; sub-pages grow downward; the lobby panel sits over the water.
-            Rect panel = lobby ? new Rect(w / 2 - 330, 160, 660, 720)
-                : page == Page.Main ? new Rect(w / 2 - 200, 330, 400, 300)
-                : new Rect(w / 2 - 270, 300, 540, 570);
+            // Main menu panel sits below the painted logo; sub-pages grow downward.
+            Rect panel = page == Page.Main ? new Rect(w / 2 - 200, 330, 400, 300) : new Rect(w / 2 - 270, 300, 540, 570);
             MenuBox(panel);
             GUILayout.BeginArea(new Rect(panel.x + 28, panel.y + 26, panel.width - 56, panel.height - 52));
             if (page == Page.Main) MainPage();
             else if (page == Page.Play) PlayPage();
             else if (page == Page.Join) JoinPage();
-            else if (page == Page.Test) TestPage();
-            else LobbyPage();
+            else TestPage();
             GUILayout.FlexibleSpace();
-            if (status != null) GUILayout.Label(status, Label);
-            if (error != null) GUILayout.Label(error, new GUIStyle(Label) { normal = { textColor = new Color(1f, 0.54f, 0.5f) } });
+            DrawStatus();
             GUILayout.EndArea();
         }
+
+        void DrawStatus()
+        {
+            if (status != null) GUILayout.Label(status, Label);
+            if (error != null) GUILayout.Label(error, ErrorLabel);
+        }
+
+        static GUIStyle ErrorLabel => new GUIStyle(Label) { normal = { textColor = new Color(1f, 0.54f, 0.5f) } };
+        static readonly Color ReadyGreen = new Color(0.20f, 0.52f, 0.24f, 0.92f), OpenGrey = new Color(0.12f, 0.10f, 0.09f, 0.75f);
 
         void MainPage()
         {
@@ -252,76 +267,131 @@ namespace FriendslopHexGame.Game
             GUI.enabled = true;
         }
 
-        void LobbyPage()
+        // ---- lobby: seat cards across the top, board + settings on the right, actions along the bottom ----
+
+        void DrawLobby(float w, ModelKit kit)
         {
             if (net == null) return;
-            GUILayout.BeginHorizontal();
-            GUILayout.Label($"Join code: <b>{net.JoinCode}</b>", new GUIStyle(Label) { richText = true, fontSize = 26 });
-            if (GUILayout.Button("Copy", MenuButton, GUILayout.Width(90), GUILayout.Height(36))) GUIUtility.systemCopyBuffer = net.JoinCode;
-            GUILayout.EndHorizontal();
-            GUILayout.Space(10);
+            int count = net.Players.Count;
+            int capacity = net.LobbyCapacity;
 
-            GUILayout.Label(net.IsHost ? "Choose game size" : "Game size chosen by host", Label);
-            GUILayout.BeginHorizontal();
+            // Top bar
+            var top = new Rect(24, 20, w - 48, 72);
+            MenuBox(top);
+            GUI.Label(new Rect(top.x + 30, top.y, 300, top.height), "GAME LOBBY", new GUIStyle(Title) { fontSize = 30, alignment = TextAnchor.MiddleLeft });
+            GUI.Label(new Rect(top.x + 330, top.y, top.width - 560, top.height), $"Join code  <b>{net.JoinCode}</b>",
+                new GUIStyle(Label) { richText = true, fontSize = 26, alignment = TextAnchor.MiddleCenter });
+            if (GUI.Button(new Rect(top.xMax - 210, top.y + 12, 180, 48), "Copy code", MenuButton)) GUIUtility.systemCopyBuffer = net.JoinCode;
+
+            // Seat cards
+            const float gap = 14, cardTop = 112, cardHeight = 470;
+            float rightWidth = Mathf.Clamp(w * 0.26f, 320, 400);   // narrower windows give the seat cards more room
+            float areaWidth = w - 48 - rightWidth - 16;
+            float cardWidth = Mathf.Min(230, (areaWidth - gap * (capacity - 1)) / capacity);
+            float rowStart = 24 + (areaWidth - (cardWidth * capacity + gap * (capacity - 1))) / 2;
+            for (int seat = 0; seat < capacity; seat++)
+                DrawSeatCard(new Rect(rowStart + seat * (cardWidth + gap), cardTop, cardWidth, cardHeight), seat < count ? net.Players[seat] : null, kit);
+
+            // Board and settings
+            var side = new Rect(w - 24 - rightWidth, cardTop, rightWidth, cardHeight);
+            MenuBox(side);
+            var preview = kit == null ? null : net.ExtendedBoard ? kit.BoardPreviewExtended : kit.BoardPreviewStandard;
+            if (preview != null) GUI.DrawTexture(new Rect(side.x + 24, side.y + 24, side.width - 48, 200), preview, ScaleMode.ScaleToFit);
+            var centred = new GUIStyle(Label) { alignment = TextAnchor.MiddleCenter };
+            GUI.Label(new Rect(side.x, side.y + 226, side.width, 30), net.ExtendedBoard ? "Extended board · 30 hexes" : "Standard board · 19 hexes", centred);
+
+            GUI.Label(new Rect(side.x + 28, side.y + 262, side.width - 56, 28), net.IsHost ? "GAME SIZE" : "GAME SIZE (host chooses)", Label);
             GUI.enabled = net.IsHost;
-            if (GUILayout.Toggle(!net.ExtendedBoard, "3–4 PLAYERS", MenuButton, GUILayout.Height(44)) && net.ExtendedBoard && net.IsHost)
+            float half = (side.width - 56 - 8) / 2;
+            var sizeButton = new GUIStyle(MenuButton) { fontSize = half < 170 ? 17 : 22 };
+            if (GUI.Toggle(new Rect(side.x + 28, side.y + 292, half, 46), !net.ExtendedBoard, "3–4 PLAYERS", sizeButton) && net.ExtendedBoard && net.IsHost)
             {
-                if (net.Players.Count > 4) error = "More than four players are here. Use the 5–6 player game or have players leave first.";
+                if (count > 4) error = "More than four players are here. Use the 5–6 player game or remove players first.";
                 else { net.SetBoardMode(false); error = null; }
             }
-            if (GUILayout.Toggle(net.ExtendedBoard, "5–6 PLAYERS", MenuButton, GUILayout.Height(44)) && !net.ExtendedBoard && net.IsHost)
+            if (GUI.Toggle(new Rect(side.x + 36 + half, side.y + 292, half, 46), net.ExtendedBoard, "5–6 PLAYERS", sizeButton) && !net.ExtendedBoard && net.IsHost)
             { net.SetBoardMode(true); error = null; }
             GUI.enabled = true;
-            GUILayout.EndHorizontal();
-            GUILayout.Label(net.ExtendedBoard ? "Extended board · 30 hexes" : "Standard board · 19 hexes", Label);
-            GUILayout.Space(10);
 
-            int count = net.Players.Count;
-            int minimumPlayers = net.MinimumPlayers;
-            GUILayout.Label($"Players ({count}/{net.LobbyCapacity})", Label);
-            foreach (var p in net.Players)
-            {
-                GUILayout.BeginHorizontal();
-                var swatch = GUILayoutUtility.GetRect(34, 34, GUILayout.Width(34), GUILayout.Height(34));
-                Badge(swatch, PieceSets.Colours[p.PieceSet]);
-                bool me = p.ClientId == net.LocalClientId;
-                GUILayout.Label($" {p.Name}{(me ? " (you)" : "")}  -  {PieceSets.Names[p.PieceSet]}", Label);
-                GUILayout.EndHorizontal();
-            }
-
-            for (int i = count; i < net.LobbyCapacity; i++)
-                GUILayout.Label($"  Seat {i + 1} · Open — join with the code above", Label);
-
-            GUILayout.Space(14);
-            GUILayout.Label("Your pieces", Label);
-            GUILayout.BeginHorizontal();
+            GUI.Label(new Rect(side.x + 28, side.y + 352, side.width - 56, 28), "YOUR PIECES", Label);
+            float badge = (side.width - 56 - 5 * 10) / 6;
             for (int set = 0; set < PieceSets.Count; set++)
             {
-                if (set == 3) { GUILayout.EndHorizontal(); GUILayout.BeginHorizontal(); }
                 int s = set;
                 bool taken = net.Players.Exists(p => p.PieceSet == s && p.ClientId != net.LocalClientId);
-                var old = GUI.backgroundColor;
-                GUI.backgroundColor = Color.Lerp(Color.white, PieceSets.Colours[s], 0.65f);
+                bool mine = net.Players.Exists(p => p.PieceSet == s && p.ClientId == net.LocalClientId);
+                var r = new Rect(side.x + 28 + set * (badge + 10), side.y + 386, badge, badge);
+                if (mine) Box(new Rect(r.x - 4, r.y - 4, r.width + 8, r.height + 8), Cream);
+                Badge(r, taken ? Color.Lerp(PieceSets.Colours[s], Color.black, 0.6f) : PieceSets.Colours[s]);
                 GUI.enabled = !taken;
-                if (GUILayout.Button(PieceSets.Names[s], MenuButton, GUILayout.Height(40))) net.SetProfile(null, s);
+                if (GUI.Button(r, new GUIContent("", PieceSets.Names[s]), GUIStyle.none)) net.SetProfile(null, s);
                 GUI.enabled = true;
-                GUI.backgroundColor = old;
             }
-            GUILayout.EndHorizontal();
 
-            GUILayout.Space(16);
-            GUILayout.BeginHorizontal();
+            // Bottom bar
+            var bar = new Rect(24, 600, w - 48, 84);
+            MenuBox(bar);
+            if (GUI.Button(new Rect(bar.x + 24, bar.y + 16, 160, 52), "Leave", MenuButton)) { BackToMain(null); return; }
+            int minimumPlayers = net.MinimumPlayers;
+            string info = count < minimumPlayers ? $"Waiting for {minimumPlayers - count} more player(s). Share the code or add bots."
+                : net.IsHost ? "Everyone's here. Start when ready." : "Waiting for the host to start...";
+            GUI.Label(new Rect(bar.x + 200, bar.y, bar.width - 640, bar.height), info, centred);
             if (net.IsHost)
             {
+                GUI.enabled = net.CanAddBot;
+                if (GUI.Button(new Rect(bar.xMax - 430, bar.y + 16, 180, 52), "Add bot", MenuButton)) net.AddBot();
                 GUI.enabled = net.CanStart;
-                if (GUILayout.Button("Start game", MenuButton, GUILayout.Height(52))) net.StartGame();
+                if (GUI.Button(new Rect(bar.xMax - 236, bar.y + 16, 212, 52), "Start game", MenuButton)) net.StartGame();
                 GUI.enabled = true;
             }
-            else GUILayout.Label("Waiting for the host to start...", Label);
-            if (GUILayout.Button("Leave", MenuButton, GUILayout.Width(120), GUILayout.Height(52))) BackToMain(null);
-            GUILayout.EndHorizontal();
-            if (count < minimumPlayers)
-                GUILayout.Label($"Waiting for {minimumPlayers - count} more player(s). Share the join code with friends.", Label);
+
+            GUILayout.BeginArea(new Rect(bar.x, bar.yMax + 8, bar.width, 120));
+            DrawStatus();
+            GUILayout.EndArea();
+        }
+
+        void DrawSeatCard(Rect card, NetSession.LobbyPlayer player, ModelKit kit)
+        {
+            MenuBox(card);
+            var inner = new Rect(card.x + 16, card.y + 16, card.width - 32, card.height - 32);
+            bool narrow = card.width < 200;
+            var name = new GUIStyle(Label) { fontSize = narrow ? 18 : 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = false, clipping = TextClipping.Clip };
+            var small = new GUIStyle(Label) { fontSize = narrow ? 13 : 16, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip };
+            var cardButton = new GUIStyle(MenuButton) { fontSize = narrow ? 16 : 22 };
+            if (player == null)
+            {
+                Box(new Rect(inner.x, inner.y, inner.width, 8), OpenGrey);
+                GUI.Label(new Rect(inner.x, inner.y + 16, inner.width, 34), "Open seat", name);
+                var hole = new Rect(inner.x, inner.y + 60, inner.width, inner.width);
+                Box(hole, OpenGrey);
+                GUI.Label(hole, "Waiting for\na player", small);
+                if (net.IsHost)
+                {
+                    GUI.enabled = net.CanAddBot;
+                    if (GUI.Button(new Rect(inner.x, inner.yMax - 56, inner.width, 52), narrow ? "+ Bot" : "Add bot", cardButton)) net.AddBot();
+                    GUI.enabled = true;
+                }
+                return;
+            }
+            int set = Mathf.Clamp(player.PieceSet, 0, PieceSets.Count - 1);
+            var colour = PieceSets.Colours[set];
+            Box(new Rect(inner.x, inner.y, inner.width, 8), colour);
+            bool me = player.ClientId == net.LocalClientId;
+            GUI.Label(new Rect(inner.x, inner.y + 16, inner.width, 34), player.Name, name);
+            GUI.Label(new Rect(inner.x, inner.y + 48, inner.width, 22), narrow ? PieceSets.ColourNames[set] : $"{PieceSets.Names[set]} · {PieceSets.ColourNames[set]}", small);
+            var art = new Rect(inner.x, inner.y + 76, inner.width, inner.width);
+            var pieces = kit != null ? kit.PiecePreview(set) : null;
+            if (pieces != null) GUI.DrawTexture(art, pieces, ScaleMode.ScaleToFit);
+            else Badge(new Rect(art.center.x - 40, art.center.y - 40, 80, 80), colour);
+
+            string role = player.IsBot ? "BOT" : net.Players.IndexOf(player) == 0 ? "HOST" : "JOINED";
+            if (me) role += narrow ? "\nYOU" : " · YOU";
+            bool removable = player.IsBot && net.IsHost;
+            var status = new Rect(inner.x, inner.yMax - (removable ? 104 : 52), inner.width, 48);
+            Box(status, ReadyGreen);
+            GUI.Label(status, "✓ " + role, new GUIStyle(Label) { fontSize = narrow ? 15 : 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter });
+            if (removable && GUI.Button(new Rect(inner.x, inner.yMax - 48, inner.width, 44), narrow ? "✕" : "Remove", cardButton))
+                net.RemoveBot(player.ClientId);
         }
     }
 }

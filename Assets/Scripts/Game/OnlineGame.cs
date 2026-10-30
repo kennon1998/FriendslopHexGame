@@ -33,6 +33,13 @@ namespace FriendslopHexGame.Game
         float toastUntil;
         bool localTest;
         float nextBotAction;
+        /// <summary>Hosted games: seats played by the host's bot (from the lobby's "Add bot").</summary>
+        bool[] botSeats = new bool[0];
+        DiceRoller dice;
+        Phase shownPhase = Phase.SetupSettlement;
+        int shownCurrent;
+
+        bool IsBotSeat(int seat) => localTest ? seat != mySeat : seat >= 0 && seat < botSeats.Length && botSeats[seat];
 
         public void BeginTest(string playerName, int playerCount, CameraRig cameraRig)
         {
@@ -59,6 +66,8 @@ namespace FriendslopHexGame.Game
             rig = cameraRig;
             mySeat = net.LocalSeat;
             rig.SetSeat(Mathf.Max(0, mySeat), info.Names.Count, info.ExtendedBoard);
+            botSeats = Enumerable.Range(0, info.Names.Count).Select(info.IsBot).ToArray();
+            nextBotAction = Time.unscaledTime + 0.45f;
             net.ErrorReceived += Toast;
             net.Disconnected += message => problem = message;
             if (net.IsHost)
@@ -86,7 +95,15 @@ namespace FriendslopHexGame.Game
             {
                 board = new GameObject("Game Board").AddComponent<BoardView>();
                 board.Build(s);
+                dice = DiceRoller.Create(board.transform, s.Board.Rows.Length > 5);
             }
+            // The host's engine updates one state object in place, so remember the last phase and roller separately.
+            if (shownPhase == Phase.Roll && s.Phase != Phase.Roll && s.Phase != Phase.GameOver && s.Die1 > 0)
+                // Each screen animates its own throw (only the numbers are shared), so land them on the far side of the
+                // table from this player: the open strip between the board and the room, clear of the HUD.
+                dice.Roll(s.Die1, s.Die2, (CameraRig.SeatSide(Math.Max(0, mySeat), s.Players.Count) + 3) % 6);
+            shownPhase = s.Phase;
+            shownCurrent = s.Current;
             S = s;
             board.Sync(s);
             if (!MyTurn) tool = Tool.None;
@@ -132,7 +149,7 @@ namespace FriendslopHexGame.Game
             }
             Show(engine.State);
             if (!localTest) net.BroadcastState(Json(S));
-            if (localTest) nextBotAction = Time.unscaledTime + 0.45f;
+            nextBotAction = Time.unscaledTime + 0.45f;
         }
 
         void Toast(string text)
@@ -146,7 +163,9 @@ namespace FriendslopHexGame.Game
         void Update()
         {
             if (S == null || board == null) return;
-            if (localTest && !MyTurn && S.Phase != Phase.GameOver && Time.unscaledTime >= nextBotAction)
+            // Bots: every non-human seat in a local test, and "Add bot" seats in a hosted game (the host plays them).
+            bool runsBots = localTest || (net != null && net.IsHost && engine != null);
+            if (runsBots && IsBotSeat(S.Current) && S.Phase != Phase.GameOver && Time.unscaledTime >= nextBotAction)
             {
                 var action = TestBot.Choose(S);
                 nextBotAction = Time.unscaledTime + 0.45f;
@@ -242,7 +261,7 @@ namespace FriendslopHexGame.Game
             DrawBar(w);
             if (localTest)
             {
-                var testPanel = Hud(new Rect(16, RefHeight - 200, 300, 54));
+                var testPanel = Hud(new Rect(16, Cramped(w) ? RefHeight - 330 : RefHeight - 200, 300, 54));
                 if (Btn(new Rect(testPanel.x + 8, testPanel.y + 8, 284, 38), "Leave test / back to menu")) Leave();
             }
             if (trading) DrawTrade(w);
@@ -303,32 +322,35 @@ namespace FriendslopHexGame.Game
             for (int i = 0; i < S.Log.Count; i++) GUI.Label(new Rect(r.x + 12, r.y + 12 + 26 * i, r.width - 24, 26), S.Log[i], style);
         }
 
+        /// <summary>True when the window is too narrow for the hand, the action panel and the left panels on one row; the panels then sit above the hand.</summary>
+        static bool Cramped(float w) => w < 1592;
+
         void DrawBar(float w)
         {
-            var r = new Rect(w / 2 - 480, RefHeight - 130, 960, 114);
-            Hud(new Rect(r.x + 396, r.y, 564, r.height));
+            // Action panel bottom right; the hand is fanned out in the bottom middle.
+            var r = Hud(new Rect(w - 488, Cramped(w) ? RefHeight - 400 : RefHeight - 130, 472, 114));
             if (mySeat < 0) return;
             var me = S.Players[mySeat];
 
-            DrawHand(new Rect(r.x, RefHeight - 210, 390, 194), me);
+            DrawHand(new Rect(w / 2 - 300, RefHeight - 262, 600, 250), me);
 
             // Dice
-            var dice = new Rect(r.x + 404, r.y + 12, 120, 90);
+            var dice = new Rect(r.x + 8, r.y + 12, 100, 90);
             GUI.Label(dice, S.Die1 > 0 ? $"{S.Die1} + {S.Die2}\n= {S.DiceTotal}" : "-", new GUIStyle(Label) { fontSize = 24, alignment = TextAnchor.MiddleCenter });
 
             // Buttons
             bool main = MyTurn && S.Phase == Phase.Main;
-            float bx = r.x + 540;
+            float bx = r.x + 116;
             if (MyTurn && S.Phase == Phase.Roll)
             {
-                if (Btn(new Rect(bx, r.y + 12, 404, 90), "Roll dice")) Act(GameAction.Of(ActionType.Roll));
+                if (Btn(new Rect(bx, r.y + 12, 348, 90), "Roll dice")) Act(GameAction.Of(ActionType.Roll));
                 return;
             }
-            ToolButton(new Rect(bx, r.y + 12, 98, 42), "Road", Tool.Road, main && Rules.LegalRoads(S, mySeat).Any());
-            ToolButton(new Rect(bx + 102, r.y + 12, 98, 42), "Settle", Tool.Settlement, main && Rules.LegalSettlements(S, mySeat).Any());
-            ToolButton(new Rect(bx + 204, r.y + 12, 98, 42), "City", Tool.City, main && Rules.LegalCities(S, mySeat).Any());
-            if (Btn(new Rect(bx + 306, r.y + 12, 98, 42), trading ? "Close" : "Trade", main)) trading = !trading;
-            if (Btn(new Rect(bx, r.y + 60, 404, 42), "End turn", main))
+            ToolButton(new Rect(bx, r.y + 12, 84, 42), "Road", Tool.Road, main && Rules.LegalRoads(S, mySeat).Any());
+            ToolButton(new Rect(bx + 88, r.y + 12, 84, 42), "Settle", Tool.Settlement, main && Rules.LegalSettlements(S, mySeat).Any());
+            ToolButton(new Rect(bx + 176, r.y + 12, 84, 42), "City", Tool.City, main && Rules.LegalCities(S, mySeat).Any());
+            if (Btn(new Rect(bx + 264, r.y + 12, 84, 42), trading ? "Close" : "Trade", main)) trading = !trading;
+            if (Btn(new Rect(bx, r.y + 60, 348, 42), "End turn", main))
             {
                 trading = false;
                 Act(GameAction.Of(ActionType.EndTurn));
@@ -347,9 +369,9 @@ namespace FriendslopHexGame.Game
                 GUI.Label(area, "No resource cards yet", caption);
                 return;
             }
-            const float width = 88, height = 126;
+            const float width = 122, height = 176;
             int count = player.CardCount;
-            float step = count > 1 ? Mathf.Min(52, (area.width - width - 24) / (count - 1)) : 0;
+            float step = count > 1 ? Mathf.Min(74, (area.width - width - 24) / (count - 1)) : 0;
             float start = area.center.x - (width + step * (count - 1)) / 2;
             var rects = new Rect[count];
             var resources = new int[count];
@@ -362,9 +384,9 @@ namespace FriendslopHexGame.Game
                 for (int copy = 0; copy < player.Cards[resource]; copy++, index++)
                 {
                     float fan = count == 1 ? 0 : 2f * index / (count - 1) - 1;
-                    rects[index] = new Rect(start + step * index, area.y + 30 + 18 * fan * fan, width, height);
+                    rects[index] = new Rect(start + step * index, area.y + 30 + 22 * fan * fan, width, height);
                     resources[index] = resource;
-                    angles[index] = fan * 10;
+                    angles[index] = fan * 12;
                     Vector2 local = (Vector2)(Quaternion.Euler(0, 0, -angles[index]) * (Vector3)(pointer - rects[index].center)) + rects[index].center;
                     if (rects[index].Contains(local)) hovered = index;
                 }
@@ -373,7 +395,7 @@ namespace FriendslopHexGame.Game
             if (hovered >= 0)
             {
                 var raised = rects[hovered];
-                raised.y -= 24;
+                raised.y -= 32;
                 DrawResourceCard(raised, resources[hovered], 0, true);
             }
         }
@@ -428,7 +450,7 @@ namespace FriendslopHexGame.Game
         void DrawTrade(float w)
         {
             var me = S.Players[mySeat];
-            var r = Hud(new Rect(w / 2 - 260, RefHeight - 330, 520, 190));
+            var r = Hud(new Rect(w / 2 - 260, RefHeight - 500, 520, 190));   // above the fanned hand
             GUI.Label(new Rect(r.x + 12, r.y + 8, 100, 30), "Give", Label);
             GUI.Label(new Rect(r.x + 12, r.y + 70, 100, 30), "Get", Label);
             for (int res = 0; res < RulesetConfig.ResourceCount; res++)

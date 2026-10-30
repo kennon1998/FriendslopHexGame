@@ -13,6 +13,8 @@ MonoBehaviour:
   m_Name: ModelKit
   m_EditorClassIdentifier: FriendslopHexGame.Game::FriendslopHexGame.Game.ModelKit
   Models:
+  - Name: SM_Die
+    Model: {fileID: 919132149155446097, guid: 2aa767c2d9f447c3b58516fbe6d74a5b, type: 3}
   - Name: SM_Frame_Extended
     Model: {fileID: 919132149155446097, guid: ddf14dfbf283e2e4eb61165412fdde5b, type: 3}
   - Name: SM_Frame_Standard
@@ -126,3 +128,13 @@ MonoBehaviour:
   ButtonDisabled: {fileID: 2800000, guid: 97a44aec456047a1941b55167935c264, type: 3}
   HexBadge: {fileID: 2800000, guid: 1029b8624eb248cb8c5fc22d3d0113a5, type: 3}
   Vignette: {fileID: 2800000, guid: 480ff3d4d2fb4aadbab174c636b3b81a, type: 3}
+  PiecePreviews:
+  - {fileID: 2800000, guid: 2b43a0bfa05e44a9bfe98bfc01e9bd46, type: 3}
+  - {fileID: 2800000, guid: 0332b05f8a5c453a92a00c69f092414d, type: 3}
+  - {fileID: 2800000, guid: e86b5a7801b64e36be3fc704126e2b4c, type: 3}
+  - {fileID: 2800000, guid: 784acd84670d4c3f83dd9e73fef901b7, type: 3}
+  - {fileID: 2800000, guid: 93b76b83835c4f4ebadaff8cfba0167c, type: 3}
+  - {fileID: 2800000, guid: 566e5d3c50b14bb8a298ffd817b7e2f2, type: 3}
+  BoardPreviewStandard: {fileID: 2800000, guid: 726e0c7858ba47d49d46412e764bd512, type: 3}
+  BoardPreviewExtended: {fileID: 2800000, guid: cc64c95d4378476d9dd88c4d94d78b78, type: 3}
+  RoomSkybox: {fileID: 2100000, guid: dece7f71a478ada4eaf218c0135a5660, type: 2}

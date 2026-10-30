@@ -40,6 +40,10 @@ namespace FriendslopHexGame.Game.Editor
             kit.ButtonDisabled = UiTexture("T_UI_Button_Disabled");
             kit.HexBadge = UiTexture("T_UI_HexBadge");
             kit.Vignette = UiTexture("T_UI_Vignette");
+            kit.PiecePreviews = PieceSets.ColourNames.Select(c => UiTexture("T_UI_Piece_" + c)).ToArray();
+            kit.BoardPreviewStandard = UiTexture("T_UI_Board_Standard");
+            kit.BoardPreviewExtended = UiTexture("T_UI_Board_Extended");
+            kit.RoomSkybox = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Materials/M_RoomSkybox.mat");
             EditorUtility.SetDirty(kit);
             AssetDatabase.SaveAssets();
             Debug.Log($"Model kit: {kit.Models.Count} models.");

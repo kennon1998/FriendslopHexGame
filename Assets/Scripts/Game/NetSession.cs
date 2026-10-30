@@ -35,6 +35,8 @@ namespace FriendslopHexGame.Game
             public ulong ClientId;
             public string Name;
             public int PieceSet;
+            /// <summary>A host-run bot seat (testing): it has no connection and the host plays its turns.</summary>
+            public bool IsBot;
         }
 
         /// <summary>Seats are lobby order: Names[i] and PieceSets[i] belong to seat i; Seats maps each connection to its seat.</summary>
@@ -43,8 +45,15 @@ namespace FriendslopHexGame.Game
             public bool ExtendedBoard;
             public List<string> Names = new List<string>();
             public List<int> PieceSets = new List<int>();
+            /// <summary>Per seat: true when the host's bot plays it.</summary>
+            public List<bool> Bots = new List<bool>();
             public Dictionary<ulong, int> Seats = new Dictionary<ulong, int>();
+
+            public bool IsBot(int seat) => Bots != null && seat >= 0 && seat < Bots.Count && Bots[seat];
         }
+
+        /// <summary>Bot client ids count down from the top of the range so they never collide with Netcode's ids.</summary>
+        const ulong FirstBotId = ulong.MaxValue - 16;
 
         sealed class Hello
         {
@@ -251,7 +260,7 @@ namespace FriendslopHexGame.Game
                 return;
             }
             int seat = string.IsNullOrEmpty(hello.Key) ? -1 : Array.IndexOf(seatKeys, hello.Key);
-            if (seat < 0 || seat == LocalSeat)
+            if (seat < 0 || seat == LocalSeat || Info.IsBot(seat))
             {
                 Send(MsgError, "That game has already started.", new[] { sender });
                 nm.DisconnectClient(sender);
@@ -300,6 +309,27 @@ namespace FriendslopHexGame.Game
             var lobby = JsonConvert.DeserializeObject<LobbyInfo>(json);
             ExtendedBoard = lobby.ExtendedBoard;
             Players.AddRange(lobby.Players);
+        }
+
+        public bool CanAddBot => IsHost && !Started && Players.Count < LobbyCapacity;
+
+        /// <summary>Host only: fills the next open seat with a bot (for testing hosted games).</summary>
+        public bool AddBot()
+        {
+            if (!CanAddBot) return false;
+            ulong id = FirstBotId;
+            while (Players.Any(p => p.ClientId == id)) id--;
+            int number = Players.Count(p => p.IsBot) + 1;
+            Players.Add(new LobbyPlayer { ClientId = id, Name = "Bot " + number, PieceSet = FreeSet(), IsBot = true });
+            BroadcastLobby();
+            return true;
+        }
+
+        /// <summary>Host only: removes a bot seat from the lobby.</summary>
+        public void RemoveBot(ulong id)
+        {
+            if (!IsHost || Started) return;
+            if (Players.RemoveAll(p => p.IsBot && p.ClientId == id) > 0) BroadcastLobby();
         }
 
         public void SetBoardMode(bool extended)
@@ -357,13 +387,14 @@ namespace FriendslopHexGame.Game
             {
                 Info.Names.Add(Players[i].Name);
                 Info.PieceSets.Add(Players[i].PieceSet);
-                Info.Seats[Players[i].ClientId] = i;
+                Info.Bots.Add(Players[i].IsBot);
+                if (!Players[i].IsBot) Info.Seats[Players[i].ClientId] = i;   // bots have no connection
                 seatKeys[i] = Guid.NewGuid().ToString("N");
                 SeatConnected[i] = true;
             }
             SendToRemotes(MsgStart, JsonConvert.SerializeObject(Info));
             for (int i = 0; i < Players.Count; i++)
-                if (Players[i].ClientId != nm.LocalClientId) SendKey(Players[i].ClientId, i);
+                if (!Players[i].IsBot && Players[i].ClientId != nm.LocalClientId) SendKey(Players[i].ClientId, i);
             BroadcastPresence();
             GameStarted?.Invoke(Info);
             return true;

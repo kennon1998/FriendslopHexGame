@@ -14,8 +14,13 @@ namespace FriendslopHexGame.Game
         public bool LockInput;
         Camera cam;
 
-        // Seat view: tilted down from one side of the hexagon (yaw 0 faces the side toward -Z).
-        const float SeatPitch = 55f, SeatDistanceStandard = 12.5f, SeatDistanceExtended = 14.5f, ReturnSpeed = 8f;
+        // Seat view: a tall player sitting at one side of the hexagon (yaw 0 faces the side toward -Z), eye about
+        // 10 units above the table and just behind its edge, looking down over the whole board. Tested at 40° vertical FOV.
+        const float SeatPitch = 40f, SeatDistanceStandard = 15.5f, SeatDistanceExtended = 18f, ReturnSpeed = 8f;
+        /// <summary>How far the look-at point sits toward the player, so the board clears the card hand at the bottom.</summary>
+        const float SeatFocusTowardPlayer = 1f;
+        /// <summary>The point the camera orbits and looks at.</summary>
+        public Vector3 Focus;
         static readonly int[][] SeatSides =
         {
             new[] { 0 }, new[] { 0, 3 }, new[] { 0, 2, 4 }, new[] { 0, 1, 3, 4 }, new[] { 0, 1, 2, 3, 4 }, new[] { 0, 1, 2, 3, 4, 5 },
@@ -38,6 +43,7 @@ namespace FriendslopHexGame.Game
             seatDistance = extendedBoard ? SeatDistanceExtended : SeatDistanceStandard;
             hasSeat = true;
             returning = false;
+            Focus = Quaternion.Euler(0, seatYaw, 0) * new Vector3(0, 0.3f, -SeatFocusTowardPlayer);
             Yaw = seatYaw;
             Pitch = seatPitch;
             Distance = seatDistance;
@@ -107,7 +113,7 @@ namespace FriendslopHexGame.Game
                 }
             }
             var rot = Quaternion.Euler(Pitch, Yaw, 0);
-            transform.SetPositionAndRotation(rot * new Vector3(0, 0, -Distance), rot);
+            transform.SetPositionAndRotation(Focus + rot * new Vector3(0, 0, -Distance), rot);
         }
     }
 }

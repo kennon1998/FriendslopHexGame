@@ -30,6 +30,13 @@ namespace FriendslopHexGame.Game
         public Texture2D ButtonNormal, ButtonHover, ButtonPressed, ButtonDisabled;
         public Texture2D HexBadge;
         public Texture2D Vignette;
+        /// <summary>Lobby seat-card renders, one per piece set (indexed like <see cref="PieceSets.Names"/>).</summary>
+        public Texture2D[] PiecePreviews = new Texture2D[0];
+        public Texture2D BoardPreviewStandard, BoardPreviewExtended;
+        /// <summary>Skybox of the room around the table during play (Art/Materials/M_RoomSkybox).</summary>
+        public Material RoomSkybox;
+
+        public Texture2D PiecePreview(int set) => set >= 0 && set < PiecePreviews.Length ? PiecePreviews[set] : null;
 
         Dictionary<string, GameObject> byName;
         static ModelKit instance;

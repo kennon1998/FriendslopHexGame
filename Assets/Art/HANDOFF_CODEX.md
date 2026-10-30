@@ -47,6 +47,20 @@ The user approved all six integration steps and asked Claude to make them, merge
 | `Resources/ModelKit.asset` | Rebuilt: 51 models (tables and water bases included) + UI textures. |
 
 Untested live: the lobby screen (it needs a hosted session). Its drawing code is the same as the menu's.
+### Round 2 (user request, 2026-10-30): bots in hosted games, new lobby, seated camera, physical dice, room HDRI
+| File | Change |
+|---|---|
+| `NetSession.cs` | `LobbyPlayer.IsBot`, `StartInfo.Bots` + `IsBot(seat)`. Host-only `AddBot()` / `RemoveBot(id)` / `CanAddBot`. Bot ids count down from `ulong.MaxValue - 16`. Bots get no `Info.Seats` entry and no seat key, and a rejoin can't claim a bot seat. |
+| `OnlineGame.cs` | The host plays bot seats with `TestBot` (same pacing as local test). Dice roll when the phase leaves `Roll` (tracked via `shownPhase`/`shownCurrent`, because the host's engine mutates one state object). Hand: centred bottom-middle, cards 122×176, wider fan. The action panel moves bottom-right. `Cramped(w)` lifts the panels above the hand in windows narrower than 16:9. The trade panel moved up. |
+| `DiceRoller.cs` (new) | Physical dice: each throw is pre-simulated in a private `PhysicsScene` (a lane on the table with invisible walls and a lid), then played back. Each die mesh is pre-turned so the engine's numbers land on top (face normals measured from `SM_Die`: +Y1 +X2 +Z3 −Z4 −X5 −Y6). Every client animates its own throw on the far side of the table from its seat; only the numbers are shared. |
+| `CameraRig.cs` | Seated view: pitch 40, distance 15.5 / 18 (tall player sitting at the table edge, eye about 10 above the table), plus `Focus` (look-at point 1 unit toward the player so the board clears the hand). |
+| `MainMenu.cs` | New lobby modelled on the user's lobby example: top bar (title, join code, copy), seat cards (colour strip, name, rendered piece preview, ✓ HOST/JOINED/BOT, Add bot / Remove), board preview and settings panel, bottom bar (Leave, status, Add bot, Start game). Adapts to narrow windows. Gameplay camera uses the room skybox. |
+| `ModelKit.cs` / `ModelKitBuilder.cs` | `PiecePreviews[]`, `BoardPreviewStandard/Extended`, `RoomSkybox`. |
+| Art | `SM_Die` (shown 1.4×), `T_UI_Piece_<Colour>`, `T_UI_Board_<Size>`, `T_RoomHDRI.exr` (ambientCG IndoorEnvironmentHDRI001, CC0, downscaled 8K→2K) + `M_RoomSkybox`. |
+| `ProjectSettings.asset` | Windows graphics APIs: **D3D11 first** (auto off), to stop the editor's black flicker under DX12. Also commits the Unity Cloud project link (needed to host) and the product name. Restart Unity to apply. |
+
+Tested: 12/12 EditMode. Live: hosted a real session (join code issued), added 2 bots, started; bots seated at [False,True,True]; 8 dice rolls on all six sides, correct faces, all on the table; seated camera, hand and lobby captured.
+
 ## Unchanged (no code impact)
 - Placement heights: `PlateTop 0.226`, `TokenFace 0.343`, `PadTop 0.215`, `LaneFloor 0.151`. All pivots are bottom-centre.
 - Roads are still about 0.66 long and at most 0.31 wide, which fits the lane.
