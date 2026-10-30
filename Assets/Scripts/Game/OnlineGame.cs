@@ -387,6 +387,7 @@ namespace FriendslopHexGame.Game
 
             DrawPlayers();
             DrawLog(w);
+            DrawCostsCard(w, 16 + 30 + 26 * S.Log.Count + 12);
             DrawBar(w);
             if (localTest)
             {
@@ -430,7 +431,7 @@ namespace FriendslopHexGame.Game
 
         void DrawPlayers()
         {
-            var r = Hud(new Rect(16, 16, 300, 20 + 64 * S.Players.Count));
+            var r = Hud(new Rect(16, 16, 380, 20 + 64 * S.Players.Count));
             for (int i = 0; i < S.Players.Count; i++)
             {
                 var p = S.Players[i];
@@ -439,8 +440,76 @@ namespace FriendslopHexGame.Game
                 Box(new Rect(row.x + 6, row.y + 12, 30, 30), PieceSets.Colours[p.PieceSet]);
                 bool online = Connected(i);
                 string name = p.Name + (i == mySeat ? " (you)" : "") + (online ? "" : " - offline");
-                GUI.Label(new Rect(row.x + 46, row.y + 2, row.width - 50, 28), name, Label);
-                GUI.Label(new Rect(row.x + 46, row.y + 28, row.width - 50, 28), $"{p.VictoryPoints} pts   {p.CardCount} cards   {p.Roads} roads", new GUIStyle(Label) { fontSize = 16 });
+                GUI.Label(new Rect(row.x + 46, row.y + 2, row.width - 130, 28), name, Label);
+                GUI.Label(new Rect(row.x + 46, row.y + 28, row.width - 130, 28), $"{p.VictoryPoints} pts   {p.Roads} roads", new GUIStyle(Label) { fontSize = 16 });
+                if (i != mySeat) DrawCardBacks(new Rect(row.xMax - 78, row.y + 2, 74, 54), p.CardCount);
+                else GUI.Label(new Rect(row.xMax - 78, row.y, 74, 58), $"{p.CardCount} cards", new GUIStyle(Label) { fontSize = 16, alignment = TextAnchor.MiddleCenter });
+            }
+        }
+
+        /// <summary>Another player's hand as a small fan of card backs (up to five shown) with their card count on top.</summary>
+        void DrawCardBacks(Rect area, int count)
+        {
+            var back = ModelKit.Instance != null ? ModelKit.Instance.CardBack : null;
+            int shown = Mathf.Min(count, 5);
+            const float cw = 22, ch = 34;
+            float fanX = area.x + 24;
+            var matrix = GUI.matrix;
+            for (int i = 0; i < shown; i++)
+            {
+                float fan = shown == 1 ? 0 : 2f * i / (shown - 1) - 1;
+                var card = new Rect(fanX - cw / 2 + fan * 10, area.y + 10 + 2 * fan * fan, cw, ch);
+                GUIUtility.RotateAroundPivot(fan * 16, new Vector2(card.center.x, card.yMax));
+                if (back != null) GUI.DrawTexture(card, back, ScaleMode.StretchToFill);
+                else Box(card, new Color(0.62f, 0.22f, 0.12f));
+                GUI.matrix = matrix;
+            }
+            var badge = new Rect(area.x + 46, area.center.y - 12, 28, 24);   // count beside the fan
+            Box(badge, new Color(0.08f, 0.06f, 0.04f, 0.9f));
+            GUI.Label(badge, count.ToString(), new GUIStyle(Label) { fontSize = 17, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter });
+        }
+
+        // ---- building costs card with Buy buttons ----
+
+        /// <summary>Buy button areas on the building-costs art (fractions of the 1136×1385 image): road, settlement, city, development card.</summary>
+        static readonly Rect[] BuyButtons =
+        {
+            new Rect(0.744f, 0.220f, 0.202f, 0.080f), new Rect(0.744f, 0.357f, 0.202f, 0.083f),
+            new Rect(0.744f, 0.509f, 0.202f, 0.083f), new Rect(0.744f, 0.661f, 0.202f, 0.083f),
+        };
+
+        /// <summary>
+        /// The building-costs card on the right. Buy lights up when you can afford it and have a legal spot; pressing it
+        /// picks that piece, so the glowing spots appear and you click one to place it (the cost is paid on placement).
+        /// Development cards are not in the rules yet, so that row stays greyed out.
+        /// </summary>
+        void DrawCostsCard(float w, float top)
+        {
+            var art = ModelKit.Instance != null ? ModelKit.Instance.BuildCosts : null;
+            if (art == null || mySeat < 0) return;
+            const float width = 290;
+            var card = new Rect(w - width - 16, top, width, width * art.height / art.width);
+            hudRects.Add(card);
+            GUI.DrawTexture(card, art, ScaleMode.StretchToFill);
+            bool main = MyTurn && S.Phase == Phase.Main;
+            var tools = new[] { Tool.Road, Tool.Settlement, Tool.City };
+            var able = new[]
+            {
+                main && Rules.LegalRoads(S, mySeat).Any(), main && Rules.LegalSettlements(S, mySeat).Any(), main && Rules.LegalCities(S, mySeat).Any(),
+            };
+            for (int i = 0; i < BuyButtons.Length; i++)
+            {
+                var f = BuyButtons[i];
+                var button = new Rect(card.x + f.x * card.width, card.y + f.y * card.height, f.width * card.width, f.height * card.height);
+                bool enabled = i < tools.Length && able[i];
+                if (!enabled)
+                {
+                    Box(button, new Color(0.15f, 0.13f, 0.12f, 0.72f));
+                    if (i == 3) GUI.Label(button, "Soon", new GUIStyle(Label) { fontSize = 14, alignment = TextAnchor.MiddleCenter });
+                    continue;
+                }
+                if (tool == tools[i]) { Box(new Rect(button.x - 3, button.y - 3, button.width + 6, 3), Color.yellow); Box(new Rect(button.x - 3, button.yMax, button.width + 6, 3), Color.yellow); Box(new Rect(button.x - 3, button.y, 3, button.height), Color.yellow); Box(new Rect(button.xMax, button.y, 3, button.height), Color.yellow); }
+                if (GUI.Button(button, GUIContent.none, GUIStyle.none)) tool = tool == tools[i] ? Tool.None : tools[i];
             }
         }
 
@@ -477,10 +546,8 @@ namespace FriendslopHexGame.Game
                 if (Btn(new Rect(bx, r.y + 12, 348, 90), "Roll dice")) Act(GameAction.Of(ActionType.Roll));
                 return;
             }
-            ToolButton(new Rect(bx, r.y + 12, 84, 42), "Road", Tool.Road, main && Rules.LegalRoads(S, mySeat).Any());
-            ToolButton(new Rect(bx + 88, r.y + 12, 84, 42), "Settle", Tool.Settlement, main && Rules.LegalSettlements(S, mySeat).Any());
-            ToolButton(new Rect(bx + 176, r.y + 12, 84, 42), "City", Tool.City, main && Rules.LegalCities(S, mySeat).Any());
-            if (Btn(new Rect(bx + 264, r.y + 12, 84, 42), trading ? "Close" : "Trade", main)) trading = !trading;
+            // Building is bought from the costs card; this panel keeps trading and ending the turn.
+            if (Btn(new Rect(bx, r.y + 12, 348, 42), trading ? "Close trade" : "Trade with the bank", main)) trading = !trading;
             if (Btn(new Rect(bx, r.y + 60, 348, 42), "End turn", main))
             {
                 trading = false;

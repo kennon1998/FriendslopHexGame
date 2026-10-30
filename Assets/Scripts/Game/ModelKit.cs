@@ -33,6 +33,8 @@ namespace FriendslopHexGame.Game
         /// <summary>Lobby seat-card renders, one per piece set (indexed like <see cref="PieceSets.Names"/>).</summary>
         public Texture2D[] PiecePreviews = new Texture2D[0];
         public Texture2D BoardPreviewStandard, BoardPreviewExtended;
+        /// <summary>Building-costs reference card with Buy buttons, and the resource card back shown for other players' hands.</summary>
+        public Texture2D BuildCosts, CardBack;
         /// <summary>Rigged hand (Asset Store "Stylized - Simple Hands") posed in code to carry the robber.</summary>
         public GameObject GrabHandPrefab;
         /// <summary>Card-holding hand drawn with the fan: palm behind the cards, thumb in front.</summary>

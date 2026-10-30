@@ -96,6 +96,12 @@ Tested: 12/12 EditMode. Live: robber drag driven by Input System mouse events (p
 ### Round 7 (2026-10-30): invisible hands
 - User chose invisible hands: `OnlineGame.ShowHands = false` hides the card-holding hands and the grab hand. The cards still dip below the screen while the robber is moved and rise afterward; all hand code and art remain (set `ShowHands = true` to bring them back).
 
+### Round 8 (2026-10-30): building-costs card with Buy, opponent card backs
+- **Costs card.** `T_UI_BuildCosts` (the user's art) is drawn on the right under the log (`DrawCostsCard`). The Buy hit areas are `BuyButtons`, fractions of the 1136×1385 image.
+  - A Buy button is lit when it's your Main phase and `Rules.Legal*` has a spot (which includes affordability). Pressing it selects the matching `Tool`, so the glowing spots appear and you click to place; the engine charges on placement.
+  - The **Development Card** row is greyed "Soon": there are no development cards in the rules yet (`RulesetConfig` / `Engine` would need them).
+  - The old Road/Settle/City buttons were removed from the action panel, which now has Trade and End turn only.
+- **Card backs.** `T_UI_CardBack` (cut from the user's fanned card-back image) is drawn as a small fan with a count badge next to each opponent in the player list (`DrawCardBacks`). Your own row shows "N cards".
 ## Unchanged (no code impact)
 - Placement heights: `PlateTop 0.226`, `TokenFace 0.343`, `PadTop 0.215`, `LaneFloor 0.151`. All pivots are bottom-centre.
 - Roads are still about 0.66 long and at most 0.31 wide, which fits the lane.
