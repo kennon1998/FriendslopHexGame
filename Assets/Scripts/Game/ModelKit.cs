@@ -33,6 +33,8 @@ namespace FriendslopHexGame.Game
         /// <summary>Lobby seat-card renders, one per piece set (indexed like <see cref="PieceSets.Names"/>).</summary>
         public Texture2D[] PiecePreviews = new Texture2D[0];
         public Texture2D BoardPreviewStandard, BoardPreviewExtended;
+        /// <summary>Card-holding hand drawn with the fan: palm behind the cards, thumb in front.</summary>
+        public Texture2D HandBack, HandThumb;
         /// <summary>Skybox of the room around the table during play (Art/Materials/M_RoomSkybox).</summary>
         public Material RoomSkybox;
 

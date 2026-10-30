@@ -173,7 +173,8 @@ namespace FriendslopHexGame.Game
             }
             UpdateTargets();
             var mouse = Mouse.current;
-            if (mouse == null || !mouse.leftButton.wasPressedThisFrame || OverHud(mouse.position.ReadValue())) return;
+            if (mouse == null || UpdateRobberDrag(mouse)) return;
+            if (!mouse.leftButton.wasPressedThisFrame || OverHud(mouse.position.ReadValue())) return;
             var ray = rig.Camera.ScreenPointToRay(mouse.position.ReadValue());
             if (!Physics.Raycast(ray, out var hit, 100f)) return;
             var pick = hit.collider.GetComponent<Pick>();
@@ -190,6 +191,70 @@ namespace FriendslopHexGame.Game
                     Act(GameAction.Of(ActionType.MoveRobber, pick.Id));
                     break;
             }
+        }
+
+        // ---- robber drag and drop, carried by the grab hand ----
+
+        const float PlateTop = 0.226f, RobberLift = 0.45f, RobberHead = 0.43f, HandLinger = 0.35f;
+        bool draggingRobber;
+        Transform grabHand;
+        float handHideAt = -1;
+
+        /// <summary>
+        /// On a robber turn, pressing on the robber picks it up with the hand; it follows the cursor over the table and
+        /// is dropped on the hex under the cursor (an illegal drop snaps it back). Returns true while the drag owns the mouse.
+        /// </summary>
+        bool UpdateRobberDrag(Mouse mouse)
+        {
+            var robber = board.Robber;
+            if (robber == null) return false;
+            if (handHideAt > 0 && Time.time >= handHideAt)
+            {
+                handHideAt = -1;
+                if (grabHand != null) grabHand.gameObject.SetActive(false);
+            }
+            Vector2 pointer = mouse.position.ReadValue();
+            if (!draggingRobber)
+            {
+                if (!MyTurn || S.Phase != Phase.MoveRobber || !mouse.leftButton.wasPressedThisFrame || OverHud(pointer)) return false;
+                var body = rig.Camera.WorldToScreenPoint(robber.position + Vector3.up * RobberHead * 0.6f);
+                if (body.z < 0 || Vector2.Distance(body, pointer) > Screen.height * 0.06f) return false;   // not on the robber: a normal click
+                draggingRobber = true;
+            }
+            var ray = rig.Camera.ScreenPointToRay(pointer);
+            if (new Plane(Vector3.up, Vector3.up * PlateTop).Raycast(ray, out float distance))
+                robber.position = ray.GetPoint(distance) + Vector3.up * RobberLift;
+            ShowHand(robber);
+            if (!mouse.leftButton.isPressed)
+            {
+                draggingRobber = false;
+                handHideAt = Time.time + HandLinger;
+                int target = -1;
+                foreach (var hit in Physics.RaycastAll(ray, 100f).OrderBy(h => h.distance))
+                {
+                    var pick = hit.collider.GetComponent<Pick>();
+                    if (pick != null && pick.Kind == PickKind.Hex) { target = pick.Id; break; }
+                }
+                if (target >= 0 && target != S.Robber) Act(GameAction.Of(ActionType.MoveRobber, target));
+                board.Sync(S);   // set it down on the new hex, or back where it was
+                if (grabHand != null) grabHand.position = robber.position + Vector3.up * RobberHead;
+            }
+            return true;
+        }
+
+        void ShowHand(Transform robber)
+        {
+            if (grabHand == null)
+            {
+                var prefab = ModelKit.Instance != null ? ModelKit.Instance.Get("SM_HandGrab") : null;
+                if (prefab == null) return;
+                grabHand = Instantiate(prefab, board.transform).transform;
+                grabHand.name = "Grab hand";
+            }
+            handHideAt = -1;
+            grabHand.gameObject.SetActive(true);
+            // The model's wrist points along +Z; turn it so the arm reaches in from the player's side.
+            grabHand.SetPositionAndRotation(robber.position + Vector3.up * RobberHead, Quaternion.Euler(0, rig.Yaw + 180f, 0));
         }
 
         /// <summary>Which spots to mark: forced by setup and the robber, otherwise the chosen build tool.</summary>
@@ -294,7 +359,7 @@ namespace FriendslopHexGame.Game
                 case Phase.SetupSettlement: return "Place a settlement on a glowing corner";
                 case Phase.SetupRoad: return "Place a road next to it";
                 case Phase.Roll: return "Your turn: roll the dice";
-                case Phase.MoveRobber: return "You rolled 7: click a hex to move the robber";
+                case Phase.MoveRobber: return "You rolled 7: drag the robber to a new hex";
                 default: return tool == Tool.None ? "Build, trade, or end your turn" : $"Click a glowing spot to build a {tool.ToString().ToLower()}";
             }
         }
@@ -390,8 +455,13 @@ namespace FriendslopHexGame.Game
                     Vector2 local = (Vector2)(Quaternion.Euler(0, 0, -angles[index]) * (Vector3)(pointer - rects[index].center)) + rects[index].center;
                     if (rects[index].Contains(local)) hovered = index;
                 }
+            // A hand holds the fan: palm and fingers behind the cards, thumb across the front.
+            var kit = ModelKit.Instance;
+            var handRect = new Rect(area.center.x - 80, area.y + 96, 160, 200);
+            if (kit != null && kit.HandBack != null) GUI.DrawTexture(handRect, kit.HandBack, ScaleMode.ScaleToFit);
             for (int i = 0; i < count; i++)
                 if (i != hovered) DrawResourceCard(rects[i], resources[i], angles[i], false);
+            if (kit != null && kit.HandThumb != null) GUI.DrawTexture(handRect, kit.HandThumb, ScaleMode.ScaleToFit);
             if (hovered >= 0)
             {
                 var raised = rects[hovered];

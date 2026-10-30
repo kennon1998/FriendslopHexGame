@@ -61,6 +61,18 @@ Untested live: the lobby screen (it needs a hosted session). Its drawing code is
 
 Tested: 12/12 EditMode. Live: hosted a real session (join code issued), added 2 bots, started; bots seated at [False,True,True]; 8 dice rolls on all six sides, correct faces, all on the table; seated camera, hand and lobby captured.
 
+### Round 3 (user request, 2026-10-30): terrain tweaks, robber drag & drop with hand, card hand, square lobby, bigger tokens/harbors, closer camera
+| File | Change |
+|---|---|
+| Art | Darker golds/ambers in the wheat and darker mountain greys (`T_HexTerrain`). Black outline shells on the sheep (`SM_Hex_Pasture` now has an `M_Outline` slot). Number tokens 1.45× wider (same thickness, so `TokenFace` is unchanged), with tile centres cleared of scenery under the token. `SM_HarborDock` 1.35×, `SM_HarborToken_*` 1.9×. New `SM_HandGrab` (cartoon hand, `M_Hand` + outline) and `T_UI_HandBack` / `T_UI_HandThumb` (card-holding hand layers). |
+| `BoardView.cs` | `Robber` accessor (for drag and drop). Harbor chip sits 0.55 out along the pier (was 0.24) to fit its bigger size. |
+| `OnlineGame.cs` | Robber drag and drop: press on the robber during `MoveRobber`, the grab hand picks it up and it follows the cursor, then drops on the hex under the cursor (illegal drop snaps back). Clicking a hex still works. Card fan held by the hand (palm drawn behind, thumb in front). Banner: "drag the robber". |
+| `CameraRig.cs` | Closer seat view: pitch 44, distance 12.5 / 14.5, focus 1.3 toward the player. |
+| `MainMenu.cs` | Lobby re-laid-out after the user's second example: name chips row, square portrait cards (colour frame + piece render) with a green ✓ ready box below (4 per row, 6 seats wrap 4 + 2), settings list with ◀ ▶ (game size, board, seats, your colour). |
+| `ModelKit.cs` / builder | `HandBack`, `HandThumb`. |
+
+Tested: 12/12 EditMode. Live: robber drag driven by Input System mouse events (picked up, hand followed, dropped on hex 9, phase advanced to Main, hand hid). Seat view, hand, tokens, harbors and the hosted lobby (with 2 bots) captured.
+
 ## Unchanged (no code impact)
 - Placement heights: `PlateTop 0.226`, `TokenFace 0.343`, `PadTop 0.215`, `LaneFloor 0.151`. All pivots are bottom-centre.
 - Roads are still about 0.66 long and at most 0.31 wide, which fits the lane.

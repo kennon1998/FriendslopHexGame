@@ -19,6 +19,8 @@ MonoBehaviour:
     Model: {fileID: 919132149155446097, guid: ddf14dfbf283e2e4eb61165412fdde5b, type: 3}
   - Name: SM_Frame_Standard
     Model: {fileID: 919132149155446097, guid: 5bc8f629dbfe88341b0d8db37f8e8a73, type: 3}
+  - Name: SM_HandGrab
+    Model: {fileID: 919132149155446097, guid: 181a27ccdb51589458437054a7db39ca, type: 3}
   - Name: SM_HarborDock
     Model: {fileID: 919132149155446097, guid: d3f8c7575f402524685967df2192416b, type: 3}
   - Name: SM_HarborToken_Brick
@@ -137,4 +139,6 @@ MonoBehaviour:
   - {fileID: 2800000, guid: 566e5d3c50b14bb8a298ffd817b7e2f2, type: 3}
   BoardPreviewStandard: {fileID: 2800000, guid: 726e0c7858ba47d49d46412e764bd512, type: 3}
   BoardPreviewExtended: {fileID: 2800000, guid: cc64c95d4378476d9dd88c4d94d78b78, type: 3}
+  HandBack: {fileID: 2800000, guid: c3e9be763a384dcd970b4f13142dd936, type: 3}
+  HandThumb: {fileID: 2800000, guid: 6c698c6c4c224353aa2a6b589c61c295, type: 3}
   RoomSkybox: {fileID: 2100000, guid: dece7f71a478ada4eaf218c0135a5660, type: 2}
