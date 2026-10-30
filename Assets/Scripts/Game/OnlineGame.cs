@@ -39,8 +39,6 @@ namespace FriendslopHexGame.Game
         bool[] botSeats = new bool[0];
         DiceRoller dice;
         TablePlayers tablePlayers;
-        Phase shownPhase = Phase.SetupSettlement;
-        int shownCurrent;
         int shownRoll;
 
         bool IsBotSeat(int seat) => localTest ? seat != mySeat : seat >= 0 && seat < botSeats.Length && botSeats[seat];
@@ -114,13 +112,11 @@ namespace FriendslopHexGame.Game
                 dice = DiceRoller.Create(board.transform, s.Board.Rows.Length > 5);
                 tablePlayers = TablePlayers.Create(board.transform, s, mySeat);
             }
-            // The host's engine updates one state object in place, so remember the last phase and roller separately.
+            // The host's engine updates one state object in place, so remember the last roll separately.
             if (s.RollCount != shownRoll && s.Die1 > 0)
                 // All viewers place the throw in front of the active roller, using the same seat-to-table mapping.
                 dice.Roll(s.Die1, s.Die2, CameraRig.SeatSide(s.PrimaryPlayer, s.Players.Count));
-            shownPhase = s.Phase;
             shownRoll = s.RollCount;
-            shownCurrent = s.Current;
             S = s;
             board.Sync(s);
             if (tablePlayers != null) tablePlayers.Sync(s);
@@ -949,14 +945,6 @@ namespace FriendslopHexGame.Game
                 GUI.Label(new Rect(card.x + 4, card.y + 91, card.width - 8, 27), Engine.ResourceNames[resource], small);
             }
             GUI.matrix = matrix;
-        }
-
-        void ToolButton(Rect r, string text, Tool which, bool enabled)
-        {
-            var old = GUI.backgroundColor;
-            if (tool == which) GUI.backgroundColor = Color.yellow;
-            if (Btn(r, text, enabled)) tool = tool == which ? Tool.None : which;
-            GUI.backgroundColor = old;
         }
 
         void DrawTrade(float w)

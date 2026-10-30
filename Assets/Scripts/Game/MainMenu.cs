@@ -214,7 +214,7 @@ namespace FriendslopHexGame.Game
         }
 
         static GUIStyle ErrorLabel => new GUIStyle(Label) { normal = { textColor = new Color(1f, 0.54f, 0.5f) } };
-        static readonly Color ReadyGreen = new Color(0.20f, 0.52f, 0.24f, 0.92f), OpenGrey = new Color(0.12f, 0.10f, 0.09f, 0.75f);
+        static readonly Color OpenGrey = new Color(0.12f, 0.10f, 0.09f, 0.75f);
 
         void MainPage()
         {
