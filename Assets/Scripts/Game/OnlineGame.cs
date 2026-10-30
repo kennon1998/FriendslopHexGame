@@ -315,9 +315,7 @@ namespace FriendslopHexGame.Game
             for (int res = 0; res < RulesetConfig.ResourceCount; res++)
             {
                 var card = new Rect(r.x + 12 + 76 * res, r.y + 12, 68, 90);
-                Box(card, ResourceColour(res));
-                GUI.Label(new Rect(card.x, card.y + 6, card.width, 40), me.Cards[res].ToString(), new GUIStyle(Title) { fontSize = 34, normal = { textColor = new Color(0.1f, 0.08f, 0.07f) } });
-                GUI.Label(new Rect(card.x, card.y + 56, card.width, 30), Engine.ResourceNames[res], new GUIStyle(Label) { fontSize = 14, alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(0.1f, 0.08f, 0.07f) } });
+                DrawResourceCard(card, res, me.Cards[res]);
             }
 
             // Dice
@@ -342,6 +340,39 @@ namespace FriendslopHexGame.Game
                 Act(GameAction.Of(ActionType.EndTurn));
             }
             if (!main) trading = false;
+        }
+
+        // Resource order matches Engine.ResourceNames and the serialized player hand.
+        static readonly string[] CardArtNames = { "lumber", "brick", "wool", "grain", "ore" };
+        readonly Texture2D[] cardArt = new Texture2D[RulesetConfig.ResourceCount];
+        bool cardArtLoaded;
+
+        void DrawResourceCard(Rect rect, int resource, int count)
+        {
+            if (!cardArtLoaded)
+            {
+                for (int i = 0; i < cardArt.Length; i++)
+                    cardArt[i] = Resources.Load<Texture2D>("Cards/" + CardArtNames[i]);
+                cardArtLoaded = true;
+            }
+
+            Box(rect, ResourceColour(resource));
+            var art = cardArt[resource];
+            if (art != null) GUI.DrawTexture(rect, art, ScaleMode.ScaleToFit, true);
+
+            var badge = new Rect(rect.xMax - 36, rect.y + 2, 34, 30);
+            Box(badge, new Color(0.08f, 0.06f, 0.04f, 0.92f));
+            GUI.Label(badge, count.ToString(), new GUIStyle(Label)
+            {
+                fontSize = 23, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter
+            });
+
+            var caption = new Rect(rect.x, rect.yMax - 22, rect.width, 22);
+            Box(caption, new Color(0.08f, 0.06f, 0.04f, 0.92f));
+            GUI.Label(caption, Engine.ResourceNames[resource], new GUIStyle(Label)
+            {
+                fontSize = 14, alignment = TextAnchor.MiddleCenter
+            });
         }
 
         void ToolButton(Rect r, string text, Tool which, bool enabled)
