@@ -49,8 +49,8 @@ namespace FriendslopHexGame.Game
         /// <summary>UI colours close to each set's player material.</summary>
         public static readonly Color[] Colours =
         {
-            new Color(0.80f, 0.16f, 0.14f), new Color(0.16f, 0.36f, 0.80f), new Color(0.95f, 0.80f, 0.20f),
-            new Color(0.93f, 0.93f, 0.90f), new Color(0.95f, 0.52f, 0.14f), new Color(0.22f, 0.62f, 0.26f),
+            new Color(0.92f, 0.09f, 0.07f), new Color(0.08f, 0.33f, 0.95f), new Color(1.00f, 0.85f, 0.04f),
+            new Color(0.97f, 0.97f, 0.95f), new Color(1.00f, 0.46f, 0.04f), new Color(0.10f, 0.72f, 0.26f),
         };
 
         public static int Count => Names.Length;
