@@ -280,7 +280,7 @@ namespace FriendslopHexGame.Game
         /// <summary>Third hand: hidden when pulled back; otherwise slides in from below the viewer toward the robber's head.</summary>
         void PlaceHand(Transform robber)
         {
-            if (reach <= 0)
+            if (reach <= 0 || !ShowHands)
             {
                 if (grabHand != null) grabHand.gameObject.SetActive(false);
                 return;
@@ -552,9 +552,12 @@ namespace FriendslopHexGame.Game
         /// Left hand (mirrored) on the leftmost card, right hand on the rightmost, thumbs pointing in toward the fan, each turned with its card. Fingers
         /// stay behind and inside that card; only the palm and wrist show below it, and the thumbs (front layer) press on it.
         /// </summary>
+        /// <summary>Hands are invisible for now (user choice); flip to bring back the card hands and the grab hand.</summary>
+        const bool ShowHands = false;
+
         void DrawHolders(Texture2D layer, Rect[] rects, float[] angles, int hovered)
         {
-            if (layer == null || rects.Length == 0) return;
+            if (!ShowHands || layer == null || rects.Length == 0) return;
             var old = GUI.color;
             GUI.color = MySkin;
             var matrix = GUI.matrix;
