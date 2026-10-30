@@ -29,6 +29,8 @@ namespace FriendslopHexGame.Game
         Tool tool;
         bool trading;
         int give = -1, get = -1;
+        /// <summary>Opponent chosen in the steal picker (-1 until picked).</summary>
+        int stealFrom = -1;
         string toast, problem;
         float toastUntil;
         bool localTest;
@@ -36,6 +38,7 @@ namespace FriendslopHexGame.Game
         /// <summary>Hosted games: seats played by the host's bot (from the lobby's "Add bot").</summary>
         bool[] botSeats = new bool[0];
         DiceRoller dice;
+        TablePlayers tablePlayers;
         Phase shownPhase = Phase.SetupSettlement;
         int shownCurrent;
 
@@ -96,6 +99,7 @@ namespace FriendslopHexGame.Game
                 board = new GameObject("Game Board").AddComponent<BoardView>();
                 board.Build(s);
                 dice = DiceRoller.Create(board.transform, s.Board.Rows.Length > 5);
+                tablePlayers = TablePlayers.Create(board.transform, s, mySeat);
             }
             // The host's engine updates one state object in place, so remember the last phase and roller separately.
             if (shownPhase == Phase.Roll && s.Phase != Phase.Roll && s.Phase != Phase.GameOver && s.Die1 > 0)
@@ -106,6 +110,7 @@ namespace FriendslopHexGame.Game
             shownCurrent = s.Current;
             S = s;
             board.Sync(s);
+            if (tablePlayers != null) tablePlayers.Sync(s);
             if (!MyTurn) tool = Tool.None;
             shownTargets = null;
         }
@@ -395,6 +400,7 @@ namespace FriendslopHexGame.Game
                 if (Btn(new Rect(testPanel.x + 8, testPanel.y + 8, 284, 38), "Leave test / back to menu")) Leave();
             }
             if (trading) DrawTrade(w);
+            if (MyTurn && S.Phase == Phase.StealCard) DrawSteal(w);
 
             string banner = Banner();
             var bannerRect = new Rect(w / 2 - 330, 16, 660, 50);
@@ -425,6 +431,7 @@ namespace FriendslopHexGame.Game
                 case Phase.SetupRoad: return "Place a road next to it";
                 case Phase.Roll: return "Your turn: roll the dice";
                 case Phase.MoveRobber: return "You rolled 7: drag the robber to a new hex";
+                case Phase.StealCard: return "Steal a card: pick a player, then a card";
                 default: return tool == Tool.None ? "Build, trade, or end your turn" : $"Click a glowing spot to build a {tool.ToString().ToLower()}";
             }
         }
@@ -458,8 +465,7 @@ namespace FriendslopHexGame.Game
             for (int i = 0; i < shown; i++)
             {
                 float fan = shown == 1 ? 0 : 2f * i / (shown - 1) - 1;
-                var card = new Rect(fanX - cw / 2 + fan * 10, area.y + 10 + 2 * fan * fan, cw, ch);
-                GUIUtility.RotateAroundPivot(fan * 16, new Vector2(card.center.x, card.yMax));
+                var card = new Rect(fanX - cw / 2 + fan * 12, area.y + 8 + 4 * fan * fan, cw, ch);   // offset fan (no tilt at this size)
                 if (back != null) GUI.DrawTexture(card, back, ScaleMode.StretchToFill);
                 else Box(card, new Color(0.62f, 0.22f, 0.12f));
                 GUI.matrix = matrix;
@@ -469,6 +475,74 @@ namespace FriendslopHexGame.Game
             GUI.Label(badge, count.ToString(), new GUIStyle(Label) { fontSize = 17, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter });
         }
 
+        // ---- robber steal: pick an opponent on the robber's hex, then one of their face-down cards ----
+
+        void DrawSteal(float w)
+        {
+            var victims = Rules.StealVictims(S, mySeat);
+            if (victims.Count == 0) return;
+            if (!victims.Contains(stealFrom)) stealFrom = victims.Count == 1 ? victims[0] : -1;
+            var r = Hud(new Rect(w / 2 - 380, 110, 760, stealFrom < 0 ? 210 : 440));
+            var title = new GUIStyle(Label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            GUI.Label(new Rect(r.x, r.y + 10, r.width, 36), stealFrom < 0 ? "Who do you steal from?" : $"Pick one of {S.Players[stealFrom].Name}'s cards", title);
+
+            // Opponent choice (shown whenever more than one player can be robbed)
+            if (victims.Count > 1)
+            {
+                float bw = Mathf.Min(220, (r.width - 40 - 12 * (victims.Count - 1)) / victims.Count);
+                float bx = r.center.x - (bw * victims.Count + 12 * (victims.Count - 1)) / 2;
+                for (int i = 0; i < victims.Count; i++)
+                {
+                    int v = victims[i];
+                    var b = new Rect(bx + i * (bw + 12), r.y + 56, bw, 120);
+                    Box(b, v == stealFrom ? new Color(1, 1, 1, 0.22f) : new Color(0, 0, 0, 0.35f));
+                    Box(new Rect(b.x, b.y, b.width, 6), PieceSets.Colours[S.Players[v].PieceSet]);
+                    GUI.Label(new Rect(b.x, b.y + 10, b.width, 30), S.Players[v].Name, new GUIStyle(Label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold });
+                    DrawCardBacks(new Rect(b.center.x - 37, b.y + 44, 74, 54), S.Players[v].CardCount);
+                    if (GUI.Button(b, GUIContent.none, GUIStyle.none)) stealFrom = v;
+                }
+            }
+            if (stealFrom < 0) return;
+
+            // Their hand, face down and fanned out; the hovered card lifts, clicking it steals (the card taken is random).
+            int count = S.Players[stealFrom].CardCount;
+            const float cw = 96, ch = 150;
+            var area = new Rect(r.x + 30, r.y + (victims.Count > 1 ? 196 : 70), r.width - 60, 220);
+            float step = count > 1 ? Mathf.Min(70, (area.width - cw) / (count - 1)) : 0;
+            float start = area.center.x - (cw + step * (count - 1)) / 2;
+            var back = ModelKit.Instance != null ? ModelKit.Instance.CardBack : null;
+            var mouse = Mouse.current;
+            Vector2 pointer = mouse == null ? new Vector2(-9999, -9999) : ToGui(new Vector2(mouse.position.ReadValue().x, Screen.height - mouse.position.ReadValue().y));
+            int hovered = -1;
+            var rects = new Rect[count];
+            var angles = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                float fan = count == 1 ? 0 : 2f * i / (count - 1) - 1;
+                rects[i] = new Rect(start + step * i, area.y + 20 + 16 * fan * fan, cw, ch);
+                angles[i] = fan * 10;
+                Vector2 local = (Vector2)(Quaternion.Euler(0, 0, -angles[i]) * (Vector3)(pointer - rects[i].center)) + rects[i].center;
+                if (rects[i].Contains(local)) hovered = i;
+            }
+            var matrix = GUI.matrix;
+            for (int i = 0; i < count; i++)
+            {
+                var card = rects[i];
+                float angle = angles[i];
+                if (i == hovered) { card.y -= 26; angle = 0; }
+                GUIUtility.RotateAroundPivot(angle, card.center);
+                Box(new Rect(card.x + 4, card.y + 5, card.width, card.height), new Color(0, 0, 0, 0.35f));
+                if (back != null) GUI.DrawTexture(card, back, ScaleMode.StretchToFill);
+                else Box(card, new Color(0.62f, 0.22f, 0.12f));
+                GUI.matrix = matrix;
+            }
+            if (hovered >= 0 && Event.current.type == EventType.MouseDown && Event.current.button == 0)
+            {
+                Event.current.Use();
+                Act(new GameAction { Type = ActionType.Steal, Target = stealFrom, Give = hovered });
+                stealFrom = -1;
+            }
+        }
         // ---- building costs card with Buy buttons ----
 
         /// <summary>Buy button areas on the building-costs art (fractions of the 1136×1385 image): road, settlement, city, development card.</summary>

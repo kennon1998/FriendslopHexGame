@@ -22,6 +22,9 @@ namespace FriendslopHexGame.Core
                             s.VertexOwner[v] < 0 ? 0 : s.VertexOwner[v] == player ? -3 * s.VertexLevel[v] : s.VertexLevel[v]))
                         .First();
                     return GameAction.Of(ActionType.MoveRobber, hex);
+                case Phase.StealCard:
+                    var victims = Rules.StealVictims(s, player);
+                    return victims.Count == 0 ? null : GameAction.Of(ActionType.Steal, victims.OrderByDescending(v => s.Players[v].VictoryPoints).First());
                 case Phase.Main:
                     var action = Build(s, Rules.LegalCities(s, player), ActionType.PlaceCity)
                         ?? Build(s, Rules.LegalSettlements(s, player), ActionType.PlaceSettlement)

@@ -44,6 +44,10 @@ namespace FriendslopHexGame.Game.Editor
             kit.BoardPreviewStandard = UiTexture("T_UI_Board_Standard");
             kit.BoardPreviewExtended = UiTexture("T_UI_Board_Extended");
             kit.GrabHandPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/SimpleHands/Prefabs/WhiteHand.prefab");
+            const string dummies = "Assets/Kevin Iglesias/Human Character Dummy/Prefabs";
+            GameObject Dummy(string sex, string colour) => AssetDatabase.LoadAssetAtPath<GameObject>($"{dummies}/HumanDummy_{sex} {colour}.prefab");
+            kit.PlayerModelsMale = PieceSets.ColourNames.Select(c => Dummy("M", c)).ToArray();
+            kit.PlayerModelsFemale = PieceSets.ColourNames.Select(c => Dummy("F", c)).ToArray();
             kit.BuildCosts = UiTexture("T_UI_BuildCosts");
             kit.CardBack = UiTexture("T_UI_CardBack");
             kit.HandBack = UiTexture("T_UI_HandBack");

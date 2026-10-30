@@ -54,6 +54,7 @@ namespace FriendslopHexGame.Core
                 case ActionType.MoveRobber: return MoveRobber(player, a.Target, events);
                 case ActionType.BankTrade: return BankTrade(player, a.Give, a.Get, events);
                 case ActionType.EndTurn: return EndTurn(player, events);
+                case ActionType.Steal: return Steal(player, a.Target, events);
                 default: return "Unknown action.";
             }
         }
@@ -187,25 +188,35 @@ namespace FriendslopHexGame.Core
             s.Robber = hex;
             Emit(events, "robber", player, $"{s.Players[player].Name} moved the robber.");
 
-            // Take one random card from a random opponent next to the hex.
-            var victims = s.Topo().Hexes[hex].Vertices.Select(v => s.VertexOwner[v])
-                .Where(o => o >= 0 && o != player && s.Players[o].CardCount > 0).Distinct().ToList();
-            if (victims.Count > 0)
+            // Opponents with a building on the hex and cards in hand: the mover picks one and steals a card.
+            if (Rules.StealVictims(s, player).Any())
             {
-                var victim = s.Players[victims[rng.Next(victims.Count)]];
-                int pick = rng.Next(victim.CardCount);
-                for (int r = 0; r < RulesetConfig.ResourceCount; r++)
-                {
-                    if (pick < victim.Cards[r])
-                    {
-                        victim.Cards[r]--;
-                        s.Players[player].Cards[r]++;
-                        break;
-                    }
-                    pick -= victim.Cards[r];
-                }
-                Emit(events, "steal", player, $"{s.Players[player].Name} took a card from {victim.Name}.");
+                s.Phase = Phase.StealCard;
+                Emit(events, "robber", player, $"{s.Players[player].Name} chooses someone to steal from.");
+                return null;
             }
+            s.Phase = Phase.Main;
+            return null;
+        }
+
+        string Steal(int player, int victimSeat, List<GameEvent> events)
+        {
+            var s = State;
+            if (s.Phase != Phase.StealCard) return "There's nothing to steal now.";
+            if (!Rules.StealVictims(s, player).Contains(victimSeat)) return "Pick a player with a building on the robber's hex.";
+            var victim = s.Players[victimSeat];
+            int pick = rng.Next(victim.CardCount);   // face down: the card taken is random
+            for (int r = 0; r < RulesetConfig.ResourceCount; r++)
+            {
+                if (pick < victim.Cards[r])
+                {
+                    victim.Cards[r]--;
+                    s.Players[player].Cards[r]++;
+                    break;
+                }
+                pick -= victim.Cards[r];
+            }
+            Emit(events, "steal", player, $"{s.Players[player].Name} took a card from {victim.Name}.");
             s.Phase = Phase.Main;
             return null;
         }

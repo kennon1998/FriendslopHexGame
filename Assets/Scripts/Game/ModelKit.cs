@@ -33,6 +33,15 @@ namespace FriendslopHexGame.Game
         /// <summary>Lobby seat-card renders, one per piece set (indexed like <see cref="PieceSets.Names"/>).</summary>
         public Texture2D[] PiecePreviews = new Texture2D[0];
         public Texture2D BoardPreviewStandard, BoardPreviewExtended;
+        /// <summary>Opponent bodies (Kevin Iglesias Human Character Dummy), indexed like <see cref="PieceSets.ColourNames"/>.</summary>
+        public GameObject[] PlayerModelsMale = new GameObject[0], PlayerModelsFemale = new GameObject[0];
+
+        public GameObject PlayerModel(int set, bool female)
+        {
+            var list = female ? PlayerModelsFemale : PlayerModelsMale;
+            return set >= 0 && set < list.Length ? list[set] : null;
+        }
+
         /// <summary>Building-costs reference card with Buy buttons, and the resource card back shown for other players' hands.</summary>
         public Texture2D BuildCosts, CardBack;
         /// <summary>Rigged hand (Asset Store "Stylized - Simple Hands") posed in code to carry the robber.</summary>

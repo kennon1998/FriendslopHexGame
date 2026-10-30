@@ -2,7 +2,8 @@ using System.Collections.Generic;
 
 namespace FriendslopHexGame.Core
 {
-    public enum Phase { SetupSettlement, SetupRoad, Roll, MoveRobber, Main, GameOver }
+    /// <summary>StealCard comes after the robber moves onto a hex next to opponents (appended so saved values keep their numbers).</summary>
+    public enum Phase { SetupSettlement, SetupRoad, Roll, MoveRobber, Main, GameOver, StealCard }
 
     public sealed class Harbor
     {
@@ -69,7 +70,8 @@ namespace FriendslopHexGame.Core
         public bool IsSetup => Phase == Phase.SetupSettlement || Phase == Phase.SetupRoad;
     }
 
-    public enum ActionType { PlaceSettlement, PlaceRoad, PlaceCity, Roll, MoveRobber, BankTrade, EndTurn }
+    /// <summary>Steal: Target is the opponent's seat; Give is the face-down card the thief picked (cosmetic, the card taken is random).</summary>
+    public enum ActionType { PlaceSettlement, PlaceRoad, PlaceCity, Roll, MoveRobber, BankTrade, EndTurn, Steal }
 
     public sealed class GameAction
     {

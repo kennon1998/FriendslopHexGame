@@ -108,9 +108,39 @@ namespace FriendslopHexGame.Tests
             Assert.IsNull(engine.Apply(0, GameAction.Of(ActionType.Roll), null));
             if (s.Phase == Phase.MoveRobber)
                 Assert.IsNull(engine.Apply(0, GameAction.Of(ActionType.MoveRobber, (s.Robber + 1) % s.HexTerrain.Length), null));
+            if (s.Phase == Phase.StealCard)
+                Assert.IsNull(engine.Apply(0, GameAction.Of(ActionType.Steal, Rules.StealVictims(s, 0)[0]), null));
             Assert.AreEqual(Phase.Main, s.Phase);
             Assert.IsNull(engine.Apply(0, GameAction.Of(ActionType.EndTurn), null));
             Assert.AreEqual(1, s.Current);
         }
-    }
+
+        [Test]
+        public void RobberOnOpponentLetsMoverStealOneCard()
+        {
+            var s = NewGame(2);
+            var engine = new Engine(s, 5);
+            while (s.IsSetup)
+            {
+                int p = s.Current;
+                engine.Apply(p, GameAction.Of(ActionType.PlaceSettlement, Rules.LegalSettlements(s, p).First()), null);
+                engine.Apply(p, GameAction.Of(ActionType.PlaceRoad, Rules.LegalRoads(s, p).First()), null);
+            }
+            var topo = s.Topo();
+            int hex = Enumerable.Range(0, s.HexTerrain.Length)
+                .First(h => h != s.Robber && topo.Hexes[h].Vertices.Any(v => s.VertexOwner[v] == 1));
+            s.Players[1].Cards = new[] { 2, 0, 1, 0, 0 };
+            int before0 = s.Players[0].CardCount;
+            s.Current = 0;
+            s.Phase = Phase.MoveRobber;
+            Assert.IsNull(engine.Apply(0, GameAction.Of(ActionType.MoveRobber, hex), null));
+            Assert.AreEqual(Phase.StealCard, s.Phase, "a robbed opponent must be picked");
+            CollectionAssert.AreEqual(new[] { 1 }, Rules.StealVictims(s, 0));
+            Assert.IsNotNull(engine.Apply(0, GameAction.Of(ActionType.EndTurn), null), "can't end the turn before stealing");
+            Assert.IsNotNull(engine.Apply(0, GameAction.Of(ActionType.Steal, 0), null), "can't steal from yourself");
+            Assert.IsNull(engine.Apply(0, GameAction.Of(ActionType.Steal, 1), null));
+            Assert.AreEqual(2, s.Players[1].CardCount);
+            Assert.AreEqual(before0 + 1, s.Players[0].CardCount);
+            Assert.AreEqual(Phase.Main, s.Phase);
+        }    }
 }

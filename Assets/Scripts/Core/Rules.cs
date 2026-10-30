@@ -60,6 +60,11 @@ namespace FriendslopHexGame.Core
             return hex == s.Robber ? "The robber must move to a different hex." : null;
         }
 
+        /// <summary>Opponents with a settlement or city on the robber's hex who hold at least one card.</summary>
+        public static System.Collections.Generic.List<int> StealVictims(GameState s, int player) =>
+            s.Topo().Hexes[s.Robber].Vertices.Select(v => s.VertexOwner[v])
+                .Where(o => o >= 0 && o != player && s.Players[o].CardCount > 0).Distinct().OrderBy(o => o).ToList();
+
         public static string Afford(PlayerState p, int[] cost)
         {
             for (int r = 0; r < cost.Length; r++)

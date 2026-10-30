@@ -102,6 +102,15 @@ Tested: 12/12 EditMode. Live: robber drag driven by Input System mouse events (p
   - The **Development Card** row is greyed "Soon": there are no development cards in the rules yet (`RulesetConfig` / `Engine` would need them).
   - The old Road/Settle/City buttons were removed from the action panel, which now has Trade and End turn only.
 - **Card backs.** `T_UI_CardBack` (cut from the user's fanned card-back image) is drawn as a small fan with a count badge next to each opponent in the player list (`DrawCardBacks`). Your own row shows "N cards".
+### Round 9 (2026-10-30): robber steal (rules), steal picker, opponents at the table
+- **Rules change (user-requested).** These were the first edits to `Core`:
+  - Moving the robber onto a hex touching opponents who hold cards now enters the new **`Phase.StealCard`** (appended to the enum). The mover sends **`ActionType.Steal`** with `Target` = the victim's seat, and one random card moves across. `Give` carries the face-down card the thief clicked, which is cosmetic only.
+  - **`Rules.StealVictims(s, player)`** lists who can be robbed.
+  - `TestBot` steals from the leader.
+  - A new test, `RobberOnOpponentLetsMoverStealOneCard`, checks it. 13/13 pass.
+- **UI.** `OnlineGame.DrawSteal`: "Who do you steal from?" buttons (skipped when only one player can be robbed), then that player's hand fanned face-down with `T_UI_CardBack`. The hovered card lifts, and clicking it steals. Opponent card-back fans in the player list are now flat offset stacks.
+- **Players at the table.** New `TablePlayers.cs` seats a Kevin Iglesias **Human Character Dummy** per opponent. The prefab is picked by piece colour (`ModelKit.PlayerModelsMale/Female`; odd seats use the female model). Each is scaled to about 20 units tall and placed behind their side of the hexagon, arms posed toward the table, holding a fan of card-back quads sized to their hand (up to 7).
+- **Seat camera** lowered to pitch 33, distance 16 / 18.5, focus 2.2 high, so you see the players across the table.
 ## Unchanged (no code impact)
 - Placement heights: `PlateTop 0.226`, `TokenFace 0.343`, `PadTop 0.215`, `LaneFloor 0.151`. All pivots are bottom-centre.
 - Roads are still about 0.66 long and at most 0.31 wide, which fits the lane.
