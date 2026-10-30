@@ -11,6 +11,27 @@ namespace FriendslopHexGame.Game.Editor
         const string KitPath = "Assets/Resources/ModelKit.asset";
         const string ModelFolder = "Assets/Art/Tiles";
 
+        // Reconcile a fresh checkout after the art and code branches are combined.
+        [InitializeOnLoadMethod]
+        static void ScheduleValidation()
+        {
+            EditorApplication.delayCall += ValidateAfterImport;
+        }
+
+        static void ValidateAfterImport()
+        {
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+            {
+                EditorApplication.delayCall += ValidateAfterImport;
+                return;
+            }
+            if (!AssetDatabase.IsValidFolder(ModelFolder)) return;
+            var kit = AssetDatabase.LoadAssetAtPath<ModelKit>(KitPath);
+            if (kit == null || !kit.Models.Any(e => e.Name == "SM_WaterBase_Standard" && e.Model != null) ||
+                !kit.Models.Any(e => e.Name == "SM_WaterBase_Extended" && e.Model != null))
+                Rebuild();
+        }
+
         [MenuItem("Tools/Friendslop Hex Game/Rebuild Model Kit")]
         public static void Rebuild()
         {
