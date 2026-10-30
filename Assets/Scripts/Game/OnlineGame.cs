@@ -260,17 +260,19 @@ namespace FriendslopHexGame.Game
         }
 
         /// <summary>
-        /// Pinch-from-above pose for the rigged Simple Hands model: bone → rotation added to its rest pose. Fingers curl
-        /// toward the palm with negative X (the back of the hand faces +Y, fingers point -Z, wrist +Z).
+        /// Side pinch for the rigged Simple Hands model (bone → rotation added to its rest pose): thumb and index pinch the
+        /// robber's head, the other fingers curl into a fist. Fingers curl toward the palm with negative X.
         /// </summary>
         static readonly (string bone, Vector3 euler)[] GrabPose =
         {
-            ("IndexFinger", new Vector3(-40, 0, 0)), ("Index2", new Vector3(-55, 0, 0)), ("Index3", new Vector3(-35, 0, 0)),
-            ("MiddleFinger", new Vector3(-42, 0, 0)), ("Middle2", new Vector3(-58, 0, 0)), ("Middle3", new Vector3(-35, 0, 0)),
-            ("RingFinger", new Vector3(-45, 0, 0)), ("Ring2", new Vector3(-58, 0, 0)), ("Ring3", new Vector3(-35, 0, 0)),
-            ("LittleFinger", new Vector3(-48, 0, 0)), ("Little2", new Vector3(-55, 0, 0)), ("Little3", new Vector3(-35, 0, 0)),
-            ("Thumb", new Vector3(-40, 0, 0)), ("Thumb2", new Vector3(-30, 0, 0)),
+            ("IndexFinger", new Vector3(-30, 0, 0)), ("Index2", new Vector3(-40, 0, 0)), ("Index3", new Vector3(-25, 0, 0)),
+            ("MiddleFinger", new Vector3(-75, 0, 0)), ("Middle2", new Vector3(-90, 0, 0)), ("Middle3", new Vector3(-70, 0, 0)),
+            ("RingFinger", new Vector3(-80, 0, 0)), ("Ring2", new Vector3(-90, 0, 0)), ("Ring3", new Vector3(-70, 0, 0)),
+            ("LittleFinger", new Vector3(-85, 0, 0)), ("Little2", new Vector3(-90, 0, 0)), ("Little3", new Vector3(-70, 0, 0)),
+            ("Thumb", new Vector3(-50, 0, -30)), ("Thumb2", new Vector3(-15, 0, 0)),
         };
+        /// <summary>Hand orientation relative to the player's view (yaw 0): comes in from the right, thumbnail toward the camera.</summary>
+        static readonly Quaternion GrabTurn = Quaternion.Euler(30, 75, -100);
         const float GrabHandScale = 1.4f;
         /// <summary>Where the fingertips meet, in the hand's local space (the robber's head goes here).</summary>
         Vector3 gripLocal;
@@ -295,8 +297,9 @@ namespace FriendslopHexGame.Game
                     foreach (var (bone, euler) in GrabPose)
                         if (bones.TryGetValue(bone, out var t)) t.localRotation *= Quaternion.Euler(euler);
                     grabHand.localScale = Vector3.one * GrabHandScale;
-                    var tips = new[] { "Index3", "Middle3", "Ring3", "Little3", "Thumb2" }.Where(bones.ContainsKey).Select(n => bones[n].position).ToList();
-                    gripLocal = grabHand.InverseTransformPoint(tips.Aggregate(Vector3.zero, (a, b) => a + b) / tips.Count);
+                    // Pinch point: between the index and thumb tips (each last joint extended along its bone).
+                    Vector3 Tip(string last, string prev) => bones[last].position + (bones[last].position - bones[prev].position) * 0.8f;
+                    gripLocal = grabHand.InverseTransformPoint((Tip("Index3", "Index2") + Tip("Thumb2", "Thumb")) / 2);
                 }
                 else
                 {
@@ -311,8 +314,8 @@ namespace FriendslopHexGame.Game
                     if (r.material.HasProperty("_BaseColor")) r.material.SetColor("_BaseColor", r.material.GetColor("_BaseColor") * MySkin);
             }
             grabHand.gameObject.SetActive(true);
-            // The wrist points along +Z; turn it so the arm reaches in from the player's side, fingertips around the robber's head.
-            grabHand.rotation = Quaternion.Euler(0, rig.Yaw + 180f, 0);
+            // Side pinch turned with the player's view, thumb and index on the robber's head (fallback hand: wrist toward the player).
+            grabHand.rotation = Quaternion.Euler(0, rig.Yaw, 0) * (gripLocal == Vector3.zero ? Quaternion.Euler(0, 180, 0) : GrabTurn);
             var grip = robber.position + Vector3.up * RobberHead - grabHand.TransformVector(gripLocal);
             var away = Vector3.Lerp(grip, rig.Camera.transform.position, 0.75f) + Vector3.down * 4f;   // below and in front of the camera, out of view
             grabHand.position = Vector3.Lerp(away, grip, Mathf.SmoothStep(0, 1, reach));
@@ -541,9 +544,9 @@ namespace FriendslopHexGame.Game
         };
         Color MySkin => SkinTones[Mathf.Max(0, mySeat) % SkinTones.Length];
 
-        // Measured from the 600×600 hand render (fractions): the fingers span u 0.39–0.71 and start at v 0.22;
+        // Measured from the 600×600 hand render (fractions): the fingers span u 0.39–0.71 and start at v 0.27 (thumb points up, tip at v 0.47);
         // the palm and wrist run down to v 0.86. Each hand is sized so its fingers fit inside the card it holds.
-        const float FingerCentreU = 0.55f, FingerWidthU = 0.32f, FingerTopV = 0.22f, FingerInset = 8, FingerTop = 26, HandScale = 1.75f;
+        const float FingerCentreU = 0.55f, FingerWidthU = 0.32f, FingerTopV = 0.27f, FingerInset = 8, FingerTop = 26, HandScale = 1.75f;
 
         /// <summary>
         /// Left hand (mirrored) on the leftmost card, right hand on the rightmost, thumbs pointing in toward the fan, each turned with its card. Fingers

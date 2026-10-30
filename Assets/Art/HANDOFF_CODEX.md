@@ -89,6 +89,10 @@ Tested: 12/12 EditMode. Live: robber drag driven by Input System mouse events (p
   5. the card hands rise again.
 - **Card hold.** `DrawHolders` draws the left hand (mirrored, thumb inward) on the leftmost card and the right hand on the rightmost. Each turns with its card and is 1.75× the card-width fit. The fingers line up with the card's outer edge and run behind the neighbouring cards, so none poke past the fan. The fan now sits at `RefHeight - 330`.
 
+### Round 6 (2026-10-30): side-pinch robber grab, thumbs-up card hold
+- **Grab hand.** `GrabPose` is now a side pinch: thumb and index pinch, the other fingers curled. `GrabTurn = Euler(30, 75, -100)` is applied after the view yaw, so the hand comes in from the right with the thumbnail toward the camera. The grip point is the midpoint of the extended index and thumb tips.
+- **Card layers.** `T_UI_HandBack` / `T_UI_HandThumb` were re-rendered with the thumb pointing up (pressing on the card face) instead of folded across the palm. `FingerTopV` is now 0.27.
+
 ## Unchanged (no code impact)
 - Placement heights: `PlateTop 0.226`, `TokenFace 0.343`, `PadTop 0.215`, `LaneFloor 0.151`. All pivots are bottom-centre.
 - Roads are still about 0.66 long and at most 0.31 wide, which fits the lane.
