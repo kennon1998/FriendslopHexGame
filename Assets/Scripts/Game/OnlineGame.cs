@@ -247,11 +247,6 @@ namespace FriendslopHexGame.Game
             DrawPlayers();
             DrawLog(w);
             DrawBar(w);
-            if (localTest)
-            {
-                var testPanel = Hud(new Rect(16, RefHeight - 320, 300, 54));
-                if (Btn(new Rect(testPanel.x + 8, testPanel.y + 8, 284, 38), "Leave test / back to menu")) Leave();
-            }
             if (trading) DrawTrade(w);
             else if (showCosts) DrawCosts(w);
 
