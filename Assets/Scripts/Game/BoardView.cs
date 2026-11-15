@@ -24,28 +24,43 @@ namespace FriendslopHexGame.Game
         const float PlateTop = 0.226f, TokenFace = 0.343f, PadTop = 0.215f, LaneFloor = 0.151f;
 
         static readonly string[] TileModels = { "SM_Hex_Forest", "SM_Hex_Hills", "SM_Hex_Pasture", "SM_Hex_Fields", "SM_Hex_Mountains", "SM_Hex_Desert" };
-        static readonly string[] HarborTokens = { "SM_HarborToken_Lumber", "SM_HarborToken_Brick", "SM_HarborToken_Wool", "SM_HarborToken_Grain", "SM_HarborToken_Ore" };
+        static readonly string[] HarborNames = { "Lumber", "Brick", "Wool", "Grain", "Ore" };
+        /// <summary>Centre of a port's square sign, measured out from its coast edge. The sign's inner side touches the coast.</summary>
+        public const float HarborSignOut = 0.51f;
 
         ModelKit kit;
         Topology topo;
         Transform piecesRoot, markersRoot;
         GameObject robber;
         Pick[] vertexPicks, edgePicks, hexPicks;
+        Transform[] hexTokens;
         readonly Dictionary<int, (GameObject go, int owner, int level)> buildings = new Dictionary<int, (GameObject, int, int)>();
         readonly Dictionary<int, GameObject> roads = new Dictionary<int, GameObject>();
-        readonly List<GameObject> markers = new List<GameObject>();
+        readonly List<Renderer> markers = new List<Renderer>();
         MaterialPropertyBlock markerBlock;
         Color markerColour;
         GameState drawn;
+        /// <summary>The local seat's camera yaw; houses and cities turn their fronts toward it.</summary>
+        float viewYaw;
+        /// <summary>
+        /// Extra turn on houses and cities so the viewer sees a gable end, the ridge and the walls. At the 52° seat
+        /// camera a front-on house shows mostly roof; 55–70° reads best.
+        /// </summary>
+        const float BuildingTurn = 60f;
 
         public static Vector3 Pos(double x, double z, float y = 0) => new Vector3((float)x, y, (float)z);
 
         /// <summary>Y rotation that points local +X along (dx, dz).</summary>
         public static Quaternion AlongX(double dx, double dz) => Quaternion.Euler(0, Mathf.Atan2(-(float)dz, (float)dx) * Mathf.Rad2Deg, 0);
 
-        public void Build(GameState s)
+        /// <param name="viewerYaw">The local player's seat yaw. Number tokens and port signs are turned to read upright from it.</param>
+        public void Build(GameState s, float viewerYaw = 0f)
         {
             kit = ModelKit.Instance;
+            // Authored reading directions: tokens read "up" along local +Z, port signs along local -X.
+            viewYaw = viewerYaw;
+            var tokenFacing = Quaternion.Euler(0, viewerYaw, 0);
+            var signFacing = Quaternion.Euler(0, viewerYaw + 90f, 0);
             topo = s.Topo();
             var rng = new System.Random(s.Seed);
             var boardRoot = new GameObject("Board").transform;
@@ -57,12 +72,13 @@ namespace FriendslopHexGame.Game
             Spawn(extended ? "SM_WaterBase_Extended" : "SM_WaterBase_Standard", Vector3.zero, Quaternion.identity, boardRoot);
 
             hexPicks = new Pick[topo.Hexes.Count];
+            hexTokens = new Transform[topo.Hexes.Count];
             for (int h = 0; h < topo.Hexes.Count; h++)
             {
                 var hex = topo.Hexes[h];
                 var centre = Pos(hex.X, hex.Z);
                 Spawn(TileModels[s.HexTerrain[h]], centre, Quaternion.Euler(0, 60 * rng.Next(6), 0), boardRoot);
-                if (s.HexToken[h] > 0) Spawn($"SM_Token_{s.HexToken[h]:00}", centre + Vector3.up * PlateTop, Quaternion.identity, boardRoot);
+                if (s.HexToken[h] > 0) hexTokens[h] = Spawn($"SM_Token_{s.HexToken[h]:00}", centre + Vector3.up * PlateTop, tokenFacing, boardRoot).transform;
                 hexPicks[h] = MakePick(PickKind.Hex, h, centre + Vector3.up * 0.3f, new Vector3(1.3f, 0.2f, 1.3f), Quaternion.identity);
             }
 
@@ -87,8 +103,17 @@ namespace FriendslopHexGame.Game
                 var (ox, oz) = topo.Outward(harbor.Edge);
                 var rot = AlongX(ox, oz);
                 var mid = Pos(edge.MidX, edge.MidZ);
+                // The dock is a boardwalk around three sides of a square sign that sits against the coast. The sign's plate
+                // follows the coast edge; its lettering (resource label and ratio) is turned to the viewer.
                 Spawn("SM_HarborDock", mid, rot, boardRoot);
-                Spawn(harbor.Resource < 0 ? "SM_HarborToken_Generic" : HarborTokens[harbor.Resource], mid + rot * new Vector3(0.95f, 0, 0)   /* chip at the pier end so the dock shows */, rot, boardRoot);
+                var signPos = mid + rot * new Vector3(HarborSignOut, 0, 0);
+                string harborName = harbor.Resource < 0 ? "Generic" : HarborNames[harbor.Resource];
+                Spawn("SM_HarborToken_" + harborName, signPos, rot, boardRoot);
+                Spawn("SM_HarborLabel_" + harborName, signPos, signFacing, boardRoot);
+                // The ratio is its own model on the sign's plate, chosen by the ruleset's rate.
+                string rateModel = $"SM_HarborRate_{(harbor.Resource < 0 ? s.Rules.GenericHarborRate : s.Rules.ResourceHarborRate)}";
+                if (kit != null && kit.Get(rateModel) != null) Spawn(rateModel, signPos, signFacing, boardRoot);
+                else Debug.LogWarning($"No {rateModel} model; this port sign shows no ratio.");
             }
 
             piecesRoot = new GameObject("Pieces").transform;
@@ -131,6 +156,12 @@ namespace FriendslopHexGame.Game
             return pick;
         }
 
+        /// <summary>The number token on a hex (null on deserts), for roll feedback.</summary>
+        public Transform Token(int hex) => hexTokens != null && hex >= 0 && hex < hexTokens.Length ? hexTokens[hex] : null;
+
+        /// <summary>The settlement or city on a vertex (null when empty), for roll feedback.</summary>
+        public Transform Building(int vertex) => buildings.TryGetValue(vertex, out var b) && b.go != null ? b.go.transform : null;
+
         /// <summary>The robber piece, so it can be picked up and dragged; <see cref="Sync"/> puts it back on its hex.</summary>
         public Transform Robber => robber != null ? robber.transform : null;
 
@@ -148,8 +179,14 @@ namespace FriendslopHexGame.Game
                 if (owner < 0) continue;
                 string model = PieceSets.Model(s.Players[owner].PieceSet, level == 2 ? "City" : "Settlement");
                 var vert = topo.Vertices[v];
-                // Face the building outward from the board centre so the sets read consistently.
-                var go = Spawn(model, Pos(vert.X, vert.Z, PadTop), AlongX(vert.X, vert.Z), piecesRoot);
+                // Upright on the pad, turned toward the local seat so the gable end and walls show.
+                var facing = Quaternion.Euler(0, viewYaw + BuildingTurn, 0);
+                var go = Spawn(model, Pos(vert.X, vert.Z, PadTop), facing, piecesRoot);
+                // Keep the mesh resting on its pad rather than sinking through the board.
+                var renderers = go.GetComponentsInChildren<Renderer>();
+                float bottom = float.PositiveInfinity;
+                foreach (var renderer in renderers) bottom = Mathf.Min(bottom, renderer.bounds.min.y);
+                if (renderers.Length > 0) go.transform.position += Vector3.up * (PadTop - bottom);
                 buildings[v] = (go, owner, level);
             }
             for (int e = 0; e < s.EdgeOwner.Length; e++)
@@ -166,7 +203,7 @@ namespace FriendslopHexGame.Game
         /// <summary>Marks the given targets and makes them clickable; null or empty clears everything.</summary>
         public void ShowTargets(PickKind kind, IEnumerable<int> targets, Color colour)
         {
-            foreach (var m in markers) Destroy(m);
+            foreach (var marker in markers) Destroy(marker.gameObject);
             markers.Clear();
             foreach (var p in vertexPicks) p.gameObject.SetActive(false);
             foreach (var p in edgePicks) p.gameObject.SetActive(false);
@@ -205,7 +242,7 @@ namespace FriendslopHexGame.Game
                 if (kit != null && kit.Marker != null) r.sharedMaterial = kit.Marker;
                 r.SetPropertyBlock(markerBlock);
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                markers.Add(marker);
+                markers.Add(r);
             }
         }
 
@@ -215,7 +252,7 @@ namespace FriendslopHexGame.Game
             if (markers.Count == 0) return;
             float t = 0.5f + 0.5f * Mathf.Sin(Time.time * 5f);
             markerBlock.SetColor("_BaseColor", Color.Lerp(markerColour, Color.white, t * 0.6f));
-            foreach (var m in markers) m.GetComponent<Renderer>().SetPropertyBlock(markerBlock);
+            foreach (var marker in markers) marker.SetPropertyBlock(markerBlock);
         }
     }
 }

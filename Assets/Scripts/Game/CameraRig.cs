@@ -9,16 +9,16 @@ namespace FriendslopHexGame.Game
     /// </summary>
     public sealed class CameraRig : MonoBehaviour
     {
-        public float Yaw = 0f, Pitch = 58f, Distance = 13f;
+        public float Yaw = 0f, Pitch = 90f, Distance = 15f;
         public bool AutoSpin;
         public bool LockInput;
         Camera cam;
 
-        // Seat view: a tall player sitting at one side of the hexagon (yaw 0 faces the side toward -Z), eye about
-        // 10 units above the table and just behind its edge, looking down over the whole board. Tested at 40° vertical FOV.
-        const float SeatPitch = 27f, SeatDistanceStandard = 16f, SeatDistanceExtended = 18.5f, ReturnSpeed = 8f;   // seated: board plus the players across the table
-        /// <summary>How far the look-at point sits toward the player, so the board clears the card hand at the bottom.</summary>
-        const float SeatFocusTowardPlayer = 0.4f, SeatFocusHeight = 1.4f;
+        // Overhead board framing preserves the orientation of each player seat.
+        const float ReturnSpeed = 8f;
+        // Frame the board from its center. 90 is straight down; the seat view is an angled look down (52°) so the
+        // terrain and pieces have depth while every number and port sign stays readable.
+        const float TopDownPitch = 52f, TopDownDistanceStandard = 14f, TopDownDistanceExtended = 17.3f;
         /// <summary>The point the camera orbits and looks at.</summary>
         public Vector3 Focus;
         static readonly int[][] SeatSides =
@@ -27,6 +27,10 @@ namespace FriendslopHexGame.Game
         };
         float seatYaw, seatPitch, seatDistance;
         bool hasSeat, returning;
+        bool extendedSeat, appliedTopDown;
+
+        /// <summary>Camera yaw at this player's seat; board labels are turned to read upright from here.</summary>
+        public float SeatYaw => seatYaw;
 
         /// <summary>Table side (0-5) for a player seat, spreading the players evenly around the hexagon.</summary>
         public static int SeatSide(int seat, int players)
@@ -39,11 +43,18 @@ namespace FriendslopHexGame.Game
         public void SetSeat(int seat, int players, bool extendedBoard)
         {
             seatYaw = 60f * SeatSide(seat, players);
-            seatPitch = SeatPitch;
-            seatDistance = extendedBoard ? SeatDistanceExtended : SeatDistanceStandard;
+            extendedSeat = extendedBoard;
             hasSeat = true;
+            ApplyView();
+        }
+
+        void ApplyView()
+        {
+            appliedTopDown = true;
+            seatPitch = TopDownPitch;
+            seatDistance = extendedSeat ? TopDownDistanceExtended : TopDownDistanceStandard;
             returning = false;
-            Focus = Quaternion.Euler(0, seatYaw, 0) * new Vector3(0, SeatFocusHeight, -SeatFocusTowardPlayer);
+            Focus = Vector3.zero;
             Yaw = seatYaw;
             Pitch = seatPitch;
             Distance = seatDistance;
@@ -75,6 +86,7 @@ namespace FriendslopHexGame.Game
 
         void LateUpdate()
         {
+            if (hasSeat && !appliedTopDown) ApplyView();
             var mouse = Mouse.current;
             var keys = Keyboard.current;
             if (AutoSpin) Yaw += 4f * Time.deltaTime;
@@ -84,7 +96,7 @@ namespace FriendslopHexGame.Game
                 {
                     var d = mouse.delta.ReadValue();
                     Yaw += d.x * 0.25f * GameSettings.OrbitSensitivity;
-                    Pitch = Mathf.Clamp(Pitch - d.y * 0.25f * GameSettings.OrbitSensitivity * (GameSettings.InvertY ? -1 : 1), 25f, 89f);
+
                     returning = false;
                 }
                 if (keys != null)
@@ -97,7 +109,7 @@ namespace FriendslopHexGame.Game
                 if (mouse != null)
                 {
                     float scroll = mouse.scroll.ReadValue().y;
-                    if (Mathf.Abs(scroll) > 0.01f) Distance = Mathf.Clamp(Distance * Mathf.Pow(scroll > 0 ? 0.9f : 1.1f, GameSettings.ZoomSpeed), 5f, 25f);
+                    if (Mathf.Abs(scroll) > 0.01f) Distance = Mathf.Clamp(Distance * Mathf.Pow(scroll > 0 ? 0.9f : 1.1f, GameSettings.ZoomSpeed), 5f, 45f);
                 }
                 if (returning)
                 {
@@ -112,6 +124,7 @@ namespace FriendslopHexGame.Game
                     }
                 }
             }
+            if (hasSeat) Pitch = seatPitch;
             var rot = Quaternion.Euler(Pitch, Yaw, 0);
             transform.SetPositionAndRotation(Focus + rot * new Vector3(0, 0, -Distance), rot);
         }

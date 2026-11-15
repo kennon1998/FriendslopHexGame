@@ -19,7 +19,7 @@ namespace FriendslopHexGame.Game
 
         sealed class Seat
         {
-            public Transform Body, Cards;
+            public Transform Cards;
             public int Shown = -1;
         }
 
@@ -59,7 +59,7 @@ namespace FriendslopHexGame.Game
                     PoseArms(animator, toward, scale);
                     animator.enabled = false;   // keep the pose; the pack ships without a controller
                 }
-                seats[seat] = new Seat { Body = body, Cards = HoldCards(body, animator, toward, scale) };
+                seats[seat] = new Seat { Cards = HoldCards(body, animator, toward, scale) };
             }
             Sync(s);
         }

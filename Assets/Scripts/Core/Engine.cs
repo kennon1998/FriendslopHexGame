@@ -9,7 +9,7 @@ namespace FriendslopHexGame.Core
     /// <see cref="Apply"/> validates the action for that seat and either returns an error (state untouched) or
     /// mutates the state and returns the events it produced.
     /// </summary>
-    public sealed class Engine
+    public sealed partial class Engine
     {
         const int LogLength = 12;
         public static readonly string[] ResourceNames = { "Lumber", "Brick", "Wool", "Grain", "Ore" };
@@ -33,6 +33,7 @@ namespace FriendslopHexGame.Core
             s.EdgeOwner = Enumerable.Repeat(-1, topo.Edges.Count).ToArray();
             foreach (var (name, set) in players) s.Players.Add(new PlayerState { Name = name, PieceSet = set });
             BoardGenerator.Generate(s, new Random(seed));
+            InitializeEconomy(s, new Random(seed ^ 0x1dea));
             s.Phase = Phase.SetupSettlement;
             s.Current = 0;
             s.Log.Add($"{s.Players[0].Name}, place your first settlement.");
@@ -43,12 +44,18 @@ namespace FriendslopHexGame.Core
         {
             var s = State;
             if (a == null) return "Empty action.";
+            if (player < 0 || player >= s.Players.Count) return "Invalid seat.";
             if (s.Phase == Phase.GameOver) return "The game is over.";
             // Discarding after a 7 is done by everyone who owes cards, not just the player whose turn it is.
             if (a.Type == ActionType.Discard) return Discard(player, a.Cards, events);
+            if (a.Type == ActionType.AcceptTrade || a.Type == ActionType.RejectTrade) return RespondTrade(player, a, events);
             if (player != s.Current) return "It isn't your turn.";
             switch (a.Type)
             {
+                case ActionType.BuyDevelopment: return BuyDevelopment(player, events);
+                case ActionType.PlayDevelopment: return PlayDevelopment(player, a, events);
+                case ActionType.OfferTrade: return OfferTrade(player, a, events);
+                case ActionType.CancelTrade: s.Trade = null; return null;
                 case ActionType.PlaceSettlement: return PlaceSettlement(player, a.Target, events);
                 case ActionType.PlaceRoad: return PlaceRoad(player, a.Target, events);
                 case ActionType.PlaceCity: return PlaceCity(player, a.Target, events);
@@ -80,7 +87,7 @@ namespace FriendslopHexGame.Core
                 // The second setup settlement collects one card from each producing hex around it.
                 if (s.SetupStep >= s.Players.Count)
                     foreach (int h in s.Topo().Vertices[v].Hexes)
-                        if (RulesetConfig.Produces((Terrain)s.HexTerrain[h]) is Resource r) p.Cards[(int)r]++;
+                        if (RulesetConfig.Produces((Terrain)s.HexTerrain[h]) is Resource r && s.Bank[(int)r] > 0) { p.Cards[(int)r]++; s.Bank[(int)r]--; }
                 s.SetupVertex = v;
                 s.Phase = Phase.SetupRoad;
             }
@@ -91,7 +98,7 @@ namespace FriendslopHexGame.Core
         string PlaceRoad(int player, int e, List<GameEvent> events)
         {
             var s = State;
-            if (s.Phase != Phase.SetupRoad && s.Phase != Phase.Main) return "You can't build a road now.";
+            if (s.Phase != Phase.SetupRoad && s.Phase != Phase.Main && s.Phase != Phase.FreeRoads) return "You can't build a road now.";
             string error = Rules.CheckRoad(s, player, e);
             if (error != null) return error;
             var p = s.Players[player];
@@ -101,7 +108,11 @@ namespace FriendslopHexGame.Core
             Emit(events, "build", player, $"{p.Name} built a road.");
             UpdateLongestRoad(events);
             if (s.Phase == Phase.SetupRoad) AdvanceSetup(events);
-            else CheckWin(player, events);
+            else
+            {
+                CheckWin(player, events);
+                if (s.Phase == Phase.FreeRoads && (--s.FreeRoadsRemaining == 0 || !Rules.LegalRoads(s, player).Any())) s.Phase = s.DevelopmentReturn;
+            }
             return null;
         }
 
@@ -144,6 +155,8 @@ namespace FriendslopHexGame.Core
         {
             var s = State;
             if (s.Phase != Phase.Roll) return "You can't roll now.";
+            s.RobberReturn = Phase.Main;
+            s.RollCount++;
             s.Die1 = rng.Next(1, 7);
             s.Die2 = rng.Next(1, 7);
             int total = s.DiceTotal;
@@ -180,6 +193,13 @@ namespace FriendslopHexGame.Core
                 foreach (int v in topo.Hexes[h].Vertices)
                     if (s.VertexOwner[v] >= 0) gained[s.VertexOwner[v], (int)r] += s.VertexLevel[v];
             }
+            for (int r = 0; r < RulesetConfig.ResourceCount; r++)
+            {
+                int demand = Enumerable.Range(0, s.Players.Count).Sum(p => gained[p, r]);
+                if (demand <= s.Bank[r]) continue;
+                var recipients = Enumerable.Range(0, s.Players.Count).Where(p => gained[p, r] > 0).ToList();
+                foreach (int p in recipients) gained[p, r] = recipients.Count == 1 ? s.Bank[r] : 0;
+            }
             for (int p = 0; p < s.Players.Count; p++)
             {
                 var parts = new List<string>();
@@ -187,6 +207,7 @@ namespace FriendslopHexGame.Core
                 {
                     if (gained[p, r] == 0) continue;
                     s.Players[p].Cards[r] += gained[p, r];
+                    s.Bank[r] -= gained[p, r];
                     parts.Add($"{gained[p, r]} {ResourceNames[r]}");
                 }
                 if (parts.Count > 0) Emit(events, "produce", p, $"{s.Players[p].Name} got {string.Join(", ", parts)}.");
@@ -209,7 +230,7 @@ namespace FriendslopHexGame.Core
                 Emit(events, "robber", player, $"{s.Players[player].Name} chooses someone to steal from.");
                 return null;
             }
-            s.Phase = Phase.Main;
+            s.Phase = s.RobberReturn;
             return null;
         }
 
@@ -231,7 +252,7 @@ namespace FriendslopHexGame.Core
                 pick -= victim.Cards[r];
             }
             Emit(events, "steal", player, $"{s.Players[player].Name} took a card from {victim.Name}.");
-            s.Phase = Phase.Main;
+            s.Phase = s.RobberReturn;
             return null;
         }
 
@@ -245,7 +266,7 @@ namespace FriendslopHexGame.Core
             if (cards.Sum() != s.DiscardOwed[player]) return $"Discard exactly {s.DiscardOwed[player]} cards.";
             for (int r = 0; r < cards.Length; r++)
                 if (cards[r] > p.Cards[r]) return $"You don't have {cards[r]} {ResourceNames[r]}.";
-            for (int r = 0; r < cards.Length; r++) p.Cards[r] -= cards[r];
+            for (int r = 0; r < cards.Length; r++) { p.Cards[r] -= cards[r]; s.Bank[r] += cards[r]; }
             s.DiscardOwed[player] = 0;
             Emit(events, "discard", player, $"{p.Name} discarded {cards.Sum()}.");
             if (s.DiscardOwed.All(n => n == 0))
@@ -259,11 +280,14 @@ namespace FriendslopHexGame.Core
         string BankTrade(int player, int give, int get, List<GameEvent> events)
         {
             var s = State;
-            if (s.Phase != Phase.Main) return "You can trade after rolling.";
+            if (s.Phase != Phase.Main || s.IsSpecialBuild) return "Bank trading is unavailable in this action window.";
             if (give < 0 || give >= RulesetConfig.ResourceCount || get < 0 || get >= RulesetConfig.ResourceCount || give == get) return "Pick two different resources.";
             var p = s.Players[player];
             int rate = Rules.TradeRate(s, player, give);
             if (p.Cards[give] < rate) return $"You need {rate} {ResourceNames[give]}.";
+            if (s.Bank[get] < 1) return "The bank has none of that resource.";
+            s.Bank[give] += rate;
+            s.Bank[get]--;
             p.Cards[give] -= rate;
             p.Cards[get]++;
             Emit(events, "trade", player, $"{p.Name} traded {rate} {ResourceNames[give]} for 1 {ResourceNames[get]}.");
@@ -274,18 +298,14 @@ namespace FriendslopHexGame.Core
         {
             var s = State;
             if (s.Phase != Phase.Main) return s.Phase == Phase.Roll ? "Roll first." : "Finish your move first.";
-            s.Current = (s.Current + 1) % s.Players.Count;
-            s.Turn++;
-            s.Phase = Phase.Roll;
-            Emit(events, "turn", s.Current, $"{s.Players[s.Current].Name}'s turn.");
-            CheckWin(s.Current, events);   // points gained on someone else's turn (Longest Road) count now
+            AdvanceWindow(events);
             return null;
         }
 
         void CheckWin(int player, List<GameEvent> events)
         {
             var s = State;
-            if (s.Players[player].VictoryPoints < s.Rules.VictoryPoints) return;
+            if (s.IsSpecialBuild || player != s.Current || s.Players[player].VictoryPoints < s.Rules.VictoryPoints) return;
             s.Winner = player;
             s.Phase = Phase.GameOver;
             Emit(events, "win", player, $"{s.Players[player].Name} wins with {s.Players[player].VictoryPoints} points!");
@@ -315,9 +335,9 @@ namespace FriendslopHexGame.Core
             else if (holder >= 0) Emit(events, "longest", holder, $"{s.Players[holder].Name} lost the Longest Road.");
         }
 
-        static void Pay(PlayerState p, int[] cost)
+        void Pay(PlayerState p, int[] cost)
         {
-            for (int r = 0; r < cost.Length; r++) p.Cards[r] -= cost[r];
+            for (int r = 0; r < cost.Length; r++) { p.Cards[r] -= cost[r]; State.Bank[r] += cost[r]; }
         }
 
         void Emit(List<GameEvent> events, string kind, int player, string text)

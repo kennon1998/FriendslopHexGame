@@ -23,6 +23,24 @@ MonoBehaviour:
     Model: {fileID: 919132149155446097, guid: 181a27ccdb51589458437054a7db39ca, type: 3}
   - Name: SM_HarborDock
     Model: {fileID: 919132149155446097, guid: d3f8c7575f402524685967df2192416b, type: 3}
+  - Name: SM_HarborLabel_Brick
+    Model: {fileID: 919132149155446097, guid: 0879e23e0388a4a42947715252238f76, type: 3}
+  - Name: SM_HarborLabel_Generic
+    Model: {fileID: 919132149155446097, guid: 0957b46da794c4c4abebed8dc92f1ab5, type: 3}
+  - Name: SM_HarborLabel_Grain
+    Model: {fileID: 919132149155446097, guid: 60bead41393d3d14abd6c4ca817a5321, type: 3}
+  - Name: SM_HarborLabel_Lumber
+    Model: {fileID: 919132149155446097, guid: 11be20f51ee295c488585ded6db4196c, type: 3}
+  - Name: SM_HarborLabel_Ore
+    Model: {fileID: 919132149155446097, guid: 4500e100235ce6b46a222fa37910e0e5, type: 3}
+  - Name: SM_HarborLabel_Wool
+    Model: {fileID: 919132149155446097, guid: 860dcedbab8c6a741b6c2811a2bea2ab, type: 3}
+  - Name: SM_HarborRate_2
+    Model: {fileID: 919132149155446097, guid: ec730eadb0f26a63c09e6d9dc6317de2, type: 3}
+  - Name: SM_HarborRate_3
+    Model: {fileID: 919132149155446097, guid: 727ae995983878c5d869c7680526a795, type: 3}
+  - Name: SM_HarborRate_4
+    Model: {fileID: 919132149155446097, guid: 065066c111ff1759ee0344f832db5aa7, type: 3}
   - Name: SM_HarborToken_Brick
     Model: {fileID: 919132149155446097, guid: be4cf2939eef888418110e949b4e680b, type: 3}
   - Name: SM_HarborToken_Generic

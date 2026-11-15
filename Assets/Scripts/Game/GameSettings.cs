@@ -10,11 +10,25 @@ namespace FriendslopHexGame.Game
     /// </summary>
     public static class GameSettings
     {
+        const string QualityKey = "set.quality";
+        const string DisplayModeKey = "set.display";
+        const string ResolutionKey = "set.res";
+        const string VSyncKey = "set.vsync";
+        const string FrameCapKey = "set.fps";
+        const string MasterVolumeKey = "set.vol.master";
+        const string MusicVolumeKey = "set.vol.music";
+        const string EffectsVolumeKey = "set.vol.fx";
+        const string OrbitSensitivityKey = "set.orbit";
+        const string ZoomSpeedKey = "set.zoom";
+        const string InvertYKey = "set.invert";
+        const string ShowHarborTipsKey = "set.harbortips";
+        const string TopDownViewKey = "set.topdown";
+
         public static int Quality, DisplayMode, ResolutionIndex, FrameCap;
         public static bool VSync;
         public static float MasterVolume, MusicVolume, EffectsVolume;
         public static float OrbitSensitivity, ZoomSpeed;
-        public static bool InvertY, ShowHarborTips;
+        public static bool InvertY, ShowHarborTips, TopDownView;
 
         static readonly int[] FrameCaps = { 30, 60, 120, 144, 0 };
         static readonly string[] DisplayModes = { "Fullscreen", "Borderless", "Windowed" };
@@ -32,34 +46,36 @@ namespace FriendslopHexGame.Game
 
         public static void Load()
         {
-            Quality = PlayerPrefs.GetInt("set.quality", QualitySettings.GetQualityLevel());
-            DisplayMode = PlayerPrefs.GetInt("set.display", Screen.fullScreenMode == FullScreenMode.Windowed ? 2 : Screen.fullScreenMode == FullScreenMode.ExclusiveFullScreen ? 0 : 1);
-            ResolutionIndex = PlayerPrefs.GetInt("set.res", -1);
-            VSync = PlayerPrefs.GetInt("set.vsync", 1) == 1;
-            FrameCap = PlayerPrefs.GetInt("set.fps", 1);
-            MasterVolume = PlayerPrefs.GetFloat("set.vol.master", 0.8f);
-            MusicVolume = PlayerPrefs.GetFloat("set.vol.music", 0.7f);
-            EffectsVolume = PlayerPrefs.GetFloat("set.vol.fx", 0.8f);
-            OrbitSensitivity = PlayerPrefs.GetFloat("set.orbit", 1f);
-            ZoomSpeed = PlayerPrefs.GetFloat("set.zoom", 1f);
-            InvertY = PlayerPrefs.GetInt("set.invert", 0) == 1;
-            ShowHarborTips = PlayerPrefs.GetInt("set.harbortips", 1) == 1;
+            Quality = PlayerPrefs.GetInt(QualityKey, QualitySettings.GetQualityLevel());
+            DisplayMode = PlayerPrefs.GetInt(DisplayModeKey, Screen.fullScreenMode == FullScreenMode.Windowed ? 2 : Screen.fullScreenMode == FullScreenMode.ExclusiveFullScreen ? 0 : 1);
+            ResolutionIndex = PlayerPrefs.GetInt(ResolutionKey, -1);
+            VSync = PlayerPrefs.GetInt(VSyncKey, 1) == 1;
+            FrameCap = PlayerPrefs.GetInt(FrameCapKey, 1);
+            MasterVolume = PlayerPrefs.GetFloat(MasterVolumeKey, 0.8f);
+            MusicVolume = PlayerPrefs.GetFloat(MusicVolumeKey, 0.7f);
+            EffectsVolume = PlayerPrefs.GetFloat(EffectsVolumeKey, 0.8f);
+            OrbitSensitivity = PlayerPrefs.GetFloat(OrbitSensitivityKey, 1f);
+            ZoomSpeed = PlayerPrefs.GetFloat(ZoomSpeedKey, 1f);
+            InvertY = PlayerPrefs.GetInt(InvertYKey, 0) == 1;
+            ShowHarborTips = PlayerPrefs.GetInt(ShowHarborTipsKey, 1) == 1;
+            TopDownView = true; // Gameplay is always overhead; ignore legacy saved camera choices.
         }
 
         public static void Save()
         {
-            PlayerPrefs.SetInt("set.quality", Quality);
-            PlayerPrefs.SetInt("set.display", DisplayMode);
-            PlayerPrefs.SetInt("set.res", ResolutionIndex);
-            PlayerPrefs.SetInt("set.vsync", VSync ? 1 : 0);
-            PlayerPrefs.SetInt("set.fps", FrameCap);
-            PlayerPrefs.SetFloat("set.vol.master", MasterVolume);
-            PlayerPrefs.SetFloat("set.vol.music", MusicVolume);
-            PlayerPrefs.SetFloat("set.vol.fx", EffectsVolume);
-            PlayerPrefs.SetFloat("set.orbit", OrbitSensitivity);
-            PlayerPrefs.SetFloat("set.zoom", ZoomSpeed);
-            PlayerPrefs.SetInt("set.invert", InvertY ? 1 : 0);
-            PlayerPrefs.SetInt("set.harbortips", ShowHarborTips ? 1 : 0);
+            PlayerPrefs.SetInt(QualityKey, Quality);
+            PlayerPrefs.SetInt(DisplayModeKey, DisplayMode);
+            PlayerPrefs.SetInt(ResolutionKey, ResolutionIndex);
+            PlayerPrefs.SetInt(VSyncKey, VSync ? 1 : 0);
+            PlayerPrefs.SetInt(FrameCapKey, FrameCap);
+            PlayerPrefs.SetFloat(MasterVolumeKey, MasterVolume);
+            PlayerPrefs.SetFloat(MusicVolumeKey, MusicVolume);
+            PlayerPrefs.SetFloat(EffectsVolumeKey, EffectsVolume);
+            PlayerPrefs.SetFloat(OrbitSensitivityKey, OrbitSensitivity);
+            PlayerPrefs.SetFloat(ZoomSpeedKey, ZoomSpeed);
+            PlayerPrefs.SetInt(InvertYKey, InvertY ? 1 : 0);
+            PlayerPrefs.SetInt(ShowHarborTipsKey, ShowHarborTips ? 1 : 0);
+            PlayerPrefs.SetInt(TopDownViewKey, TopDownView ? 1 : 0);
             PlayerPrefs.Save();
         }
 
@@ -81,7 +97,7 @@ namespace FriendslopHexGame.Game
 
         public static void ResetDefaults()
         {
-            foreach (var key in new[] { "set.quality", "set.display", "set.res", "set.vsync", "set.fps", "set.vol.master", "set.vol.music", "set.vol.fx", "set.orbit", "set.zoom", "set.invert", "set.harbortips" })
+            foreach (var key in new[] { QualityKey, DisplayModeKey, ResolutionKey, VSyncKey, FrameCapKey, MasterVolumeKey, MusicVolumeKey, EffectsVolumeKey, OrbitSensitivityKey, ZoomSpeedKey, InvertYKey, ShowHarborTipsKey, TopDownViewKey })
                 PlayerPrefs.DeleteKey(key);
             Load();
             Apply();
@@ -129,11 +145,12 @@ namespace FriendslopHexGame.Game
                     Note(ref row, "Music and effects take effect as sounds are added to the game.");
                     break;
                 case Tab.Controls:
+                    Note(ref row, "Camera view: top-down");
                     changed |= Slider(ref row, "Orbit sensitivity", ref OrbitSensitivity, 0.25f, 2.5f);
                     changed |= Slider(ref row, "Zoom speed", ref ZoomSpeed, 0.25f, 2.5f);
-                    changed |= Toggle(ref row, "Invert camera Y", ref InvertY);
+
                     changed |= Toggle(ref row, "Harbor hover info", ref ShowHarborTips);
-                    Note(ref row, "Right-drag orbit · Q/E turn · Scroll zoom · Space back to seat · Esc menu");
+                    Note(ref row, "Right-drag / Q/E rotate · Scroll zoom · Space restore view · Esc menu. Top-down keeps the camera overhead.");
                     break;
             }
             if (changed) { Apply(); Save(); }

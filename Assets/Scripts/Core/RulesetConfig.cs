@@ -19,6 +19,9 @@ namespace FriendslopHexGame.Core
         public int DiscardLimit = 7;
         /// <summary>Longest Road: minimum length and its victory points.</summary>
         public int LongestRoadMin = 5, LongestRoadPoints = 2;
+        public ExtendedTurnMode ExtendedTurns = ExtendedTurnMode.PairedPlayers;
+        public int StandardBankSupply = 19, ExtendedBankSupply = 24;
+        public int[] DevelopmentCost = { 0, 0, 1, 1, 1 };
         public int BankRate = 4;
         public int GenericHarborRate = 3;
         public int ResourceHarborRate = 2;

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace FriendslopHexGame.Core
 {
     /// <summary>StealCard comes after the robber moves onto a hex next to opponents (appended so saved values keep their numbers).</summary>
-    public enum Phase { SetupSettlement, SetupRoad, Roll, MoveRobber, Main, GameOver, StealCard, Discard }
+    public enum Phase { SetupSettlement, SetupRoad, Roll, MoveRobber, Main, GameOver, StealCard, Discard, FreeRoads }
 
     public sealed class Harbor
     {
@@ -19,20 +19,36 @@ namespace FriendslopHexGame.Core
         public int PieceSet;
         public int[] Cards = new int[RulesetConfig.ResourceCount];
         public int Roads, Settlements, Cities;
+        // Recipient snapshots carry public hand size without revealing resource types.
+        public int HiddenCardCount = -1;
         /// <summary>Longest continuous road this player has, and whether they hold the Longest Road bonus.</summary>
         public int RoadLength;
         public bool LongestRoad;
 
-        public int VictoryPoints => Settlements + 2 * Cities + (LongestRoad ? 2 : 0);
+        public List<DevelopmentCard> Development = new List<DevelopmentCard>();
+        public int KnightsPlayed;
+        public bool LargestArmy;
+        public int PublicVictoryPoints => Settlements + 2 * Cities + (LongestRoad ? 2 : 0) + (LargestArmy ? 2 : 0);
+        public int VictoryPoints => PublicVictoryPoints + Development.FindAll(c => c.Kind == DevelopmentKind.VictoryPoint).Count;
 
         public int CardCount
         {
             get
             {
+                if (HiddenCardCount >= 0) return HiddenCardCount;
                 int n = 0;
                 foreach (int c in Cards) n += c;
                 return n;
             }
+        }
+
+        internal PlayerState ForViewer(bool reveal)
+        {
+            var copy = (PlayerState)MemberwiseClone();
+            copy.Cards = reveal ? (int[])Cards.Clone() : new int[RulesetConfig.ResourceCount];
+            copy.HiddenCardCount = reveal ? -1 : CardCount;
+            copy.Development = reveal ? Development.ConvertAll(c => new DevelopmentCard { Kind = c.Kind, BoughtWindow = c.BoughtWindow }) : new List<DevelopmentCard>();
+            return copy;
         }
     }
 
@@ -55,6 +71,16 @@ namespace FriendslopHexGame.Core
         public int Robber;
         public List<PlayerState> Players = new List<PlayerState>();
 
+        public int[] Bank = new int[RulesetConfig.ResourceCount];
+        public List<DevelopmentKind> DevelopmentDeck = new List<DevelopmentKind>();
+        public int DevelopmentCardsRemaining;
+        public int PrimaryPlayer, ExtraWindow;
+        public bool DevelopmentPlayed;
+        public Phase RobberReturn = Phase.Main, DevelopmentReturn = Phase.Main;
+        public int FreeRoadsRemaining;
+        public TradeOffer Trade;
+        public int NextTradeId;
+        public bool IsSpecialBuild => Players.Count > 4 && Rules.ExtendedTurns == ExtendedTurnMode.SpecialBuilding && ExtraWindow > 0;
         public Phase Phase;
         public int Current;
         /// <summary>Setup placement counter, 0 .. 2N−1 (snake order).</summary>
@@ -62,6 +88,7 @@ namespace FriendslopHexGame.Core
         /// <summary>The settlement just placed in setup; its road must touch it.</summary>
         public int SetupVertex = -1;
         public int Die1, Die2;
+        public int RollCount;
         public int Turn;
         public int Winner = -1;
         /// <summary>After a 7: cards each seat still has to discard (0 when done).</summary>
@@ -73,10 +100,20 @@ namespace FriendslopHexGame.Core
         public Topology Topo() => Topology.For(Board.Rows);
         public int DiceTotal => Die1 + Die2;
         public bool IsSetup => Phase == Phase.SetupSettlement || Phase == Phase.SetupRoad;
+
+        /// <summary>Serialization view: deck order and other seats' hidden cards never leave the host.</summary>
+        public GameState ForSeat(int seat)
+        {
+            var copy = (GameState)MemberwiseClone();
+            copy.DevelopmentDeck = new List<DevelopmentKind>();
+            copy.Players = new List<PlayerState>();
+            for (int i = 0; i < Players.Count; i++) copy.Players.Add(Players[i].ForViewer(i == seat || Phase == Phase.GameOver));
+            return copy;
+        }
     }
 
     /// <summary>Steal: Target is the opponent's seat; Give is the face-down card the thief picked (cosmetic, the card taken is random).</summary>
-    public enum ActionType { PlaceSettlement, PlaceRoad, PlaceCity, Roll, MoveRobber, BankTrade, EndTurn, Steal, Discard }
+    public enum ActionType { PlaceSettlement, PlaceRoad, PlaceCity, Roll, MoveRobber, BankTrade, EndTurn, Steal, Discard, BuyDevelopment, PlayDevelopment, OfferTrade, AcceptTrade, RejectTrade, CancelTrade }
 
     public sealed class GameAction
     {
@@ -86,8 +123,23 @@ namespace FriendslopHexGame.Core
         public int Give = -1, Get = -1;
         /// <summary>Discard: how many of each resource to give up.</summary>
         public int[] Cards;
+        public int[] Receive;
+        public int OfferId;
 
         public static GameAction Of(ActionType type, int target = -1) => new GameAction { Type = type, Target = target };
+    }
+
+    public enum DevelopmentKind { Knight, VictoryPoint, RoadBuilding, YearOfPlenty, Monopoly }
+    public enum ExtendedTurnMode { PairedPlayers, SpecialBuilding }
+    public sealed class DevelopmentCard
+    {
+        public DevelopmentKind Kind;
+        public int BoughtWindow;
+    }
+    public sealed class TradeOffer
+    {
+        public int Id, From, To;
+        public int[] Give, Receive;
     }
 
     public sealed class GameEvent

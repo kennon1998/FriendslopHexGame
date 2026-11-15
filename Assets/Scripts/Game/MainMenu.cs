@@ -13,6 +13,8 @@ namespace FriendslopHexGame.Game
     {
         enum Page { Main, Play, Join, Test, Lobby, Settings }
 
+        const string PlayerNameKey = "player.name";
+
         Page page;
         NetSession net;
         OnlineGame game;
@@ -26,7 +28,7 @@ namespace FriendslopHexGame.Game
 
         void Awake()
         {
-            playerName = PlayerPrefs.GetString("player.name", "Player");
+            playerName = PlayerPrefs.GetString(PlayerNameKey, "Player");
             rig = CameraRig.Ensure();
             gameplayCullingMask = rig.Camera.cullingMask;
             gameplayBackground = rig.Camera.backgroundColor;
@@ -55,11 +57,24 @@ namespace FriendslopHexGame.Game
                 RenderSettings.skybox = room;
                 rig.Camera.clearFlags = CameraClearFlags.Skybox;
             }
+            ApplyBoardLighting();
+        }
+
+        /// <summary>
+        /// Lights the board like the Blender art previews: a bright, neutral fill (the dim room HDRI is only the
+        /// backdrop, it would leave shaded sides murky and blue) and a white sun.
+        /// </summary>
+        static void ApplyBoardLighting()
+        {
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.495f, 0.54f, 0.612f).gamma; // linear 0.50 / 0.54 / 0.61
+            foreach (var light in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                if (light.type == LightType.Directional) light.color = Color.white;
         }
 
         void SaveName()
         {
-            PlayerPrefs.SetString("player.name", playerName);
+            PlayerPrefs.SetString(PlayerNameKey, playerName);
             PlayerPrefs.Save();
         }
 
@@ -214,7 +229,7 @@ namespace FriendslopHexGame.Game
         }
 
         static GUIStyle ErrorLabel => new GUIStyle(Label) { normal = { textColor = new Color(1f, 0.54f, 0.5f) } };
-        static readonly Color ReadyGreen = new Color(0.20f, 0.52f, 0.24f, 0.92f), OpenGrey = new Color(0.12f, 0.10f, 0.09f, 0.75f);
+        static readonly Color OpenGrey = new Color(0.12f, 0.10f, 0.09f, 0.75f);
 
         void MainPage()
         {
@@ -295,8 +310,17 @@ namespace FriendslopHexGame.Game
             float rightWidth = Mathf.Clamp(w * 0.25f, 300, 380);
             float left = 24, areaWidth = w - 48 - rightWidth - 16;
 
+            const float chipTop = 90, gridBottom = 588;
+            DrawLobbyNames(left, areaWidth, chipTop, count, capacity);
+            DrawLobbySeats(left, areaWidth, gridBottom, count, capacity, kit);
+            DrawLobbySettings(w, rightWidth, chipTop, gridBottom, count, capacity, kit);
+            DrawLobbyActions(w, count);
+        }
+
+        void DrawLobbyNames(float left, float areaWidth, float chipTop, int count, int capacity)
+        {
             // Name chips, one per seat
-            const float chipTop = 90, chipHeight = 40, chipGap = 8;
+            const float chipHeight = 40, chipGap = 8;
             float chipWidth = (areaWidth - chipGap * (capacity - 1)) / capacity;
             var chip = new GUIStyle(Label) { fontSize = 16, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, wordWrap = false };
             for (int seat = 0; seat < capacity; seat++)
@@ -307,9 +331,12 @@ namespace FriendslopHexGame.Game
                 Box(new Rect(r.x, r.y, 6, r.height), p != null ? PieceSets.Colours[Mathf.Clamp(p.PieceSet, 0, PieceSets.Count - 1)] : OpenGrey);
                 GUI.Label(new Rect(r.x + 8, r.y, r.width - 12, r.height), p != null ? p.Name : "Open", chip);
             }
+        }
 
+        void DrawLobbySeats(float left, float areaWidth, float gridBottom, int count, int capacity, ModelKit kit)
+        {
             // Square seat cards: up to four per row (six seats wrap to 4 + 2, like the example)
-            const float gridTop = 142, gap = 14, gridBottom = 588;
+            const float gridTop = 142, gap = 14;
             int columns = Mathf.Min(capacity, 4), rows = (capacity + columns - 1) / columns;
             float byWidth = (areaWidth - gap * (columns - 1)) / columns;
             float byHeight = ((gridBottom - gridTop) - gap * (rows - 1)) / rows / 1.38f;   // portrait (0.78) + ready box (0.52) + gap
@@ -324,7 +351,10 @@ namespace FriendslopHexGame.Game
                 var card = new Rect(rowStart + col * (cell + gap), gridTop + row * (cell * 1.38f + gap), cell, cell * 1.38f);
                 DrawSeatCard(card, seat < count ? net.Players[seat] : null, kit);
             }
+        }
 
+        void DrawLobbySettings(float w, float rightWidth, float chipTop, float gridBottom, int count, int capacity, ModelKit kit)
+        {
             // Board preview and settings list
             var side = new Rect(w - 24 - rightWidth, chipTop, rightWidth, gridBottom - chipTop);
             MenuBox(side);
@@ -342,6 +372,8 @@ namespace FriendslopHexGame.Game
             }
             SettingRow(side, ref y, "Board", net.ExtendedBoard ? "Extended · 30 hexes" : "Standard · 19 hexes", false, out _);
             SettingRow(side, ref y, "Seats", $"{count} / {capacity}", false, out _);
+            if (net.ExtendedBoard && SettingRow(side, ref y, "Turns", net.ExtendedTurns == FriendslopHexGame.Core.ExtendedTurnMode.PairedPlayers ? "Paired players" : "Special building", net.IsHost, out int turnStep) && turnStep != 0)
+                net.SetExtendedTurns(net.ExtendedTurns == FriendslopHexGame.Core.ExtendedTurnMode.PairedPlayers ? FriendslopHexGame.Core.ExtendedTurnMode.SpecialBuilding : FriendslopHexGame.Core.ExtendedTurnMode.PairedPlayers);
             if (SettingRow(side, ref y, "Your colour", PieceSets.ColourNames[mySet], true, out int colourStep) && colourStep != 0)
             {
                 for (int i = 1; i <= PieceSets.Count; i++)
@@ -350,7 +382,10 @@ namespace FriendslopHexGame.Game
                     if (!net.Players.Exists(p => p.PieceSet == s && p.ClientId != net.LocalClientId)) { net.SetProfile(null, s); break; }
                 }
             }
+        }
 
+        void DrawLobbyActions(float w, int count)
+        {
             // Bottom bar
             var bar = new Rect(24, 604, w - 48, 80);
             MenuBox(bar);

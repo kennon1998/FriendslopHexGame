@@ -6,7 +6,7 @@ namespace FriendslopHexGame.Game
     public static class Ui
     {
         public const float RefHeight = 900f;
-        public static readonly Color Panel = new Color(0.18f, 0.14f, 0.12f, 0.92f);
+        public static readonly Color Panel = new Color(0.055f, 0.045f, 0.04f, 0.98f);
         public static readonly Color Lane = new Color(0.447f, 0.361f, 0.325f); // #725c53, the board lane brown
         public static readonly Color Sea = new Color(0.525f, 0.918f, 0.992f);  // #86eafd
 
@@ -31,10 +31,10 @@ namespace FriendslopHexGame.Game
             GUI.color = old;
         }
 
-        public static GUIStyle Label => label ??= new GUIStyle(GUI.skin.label) { fontSize = 20, wordWrap = true, normal = { textColor = Color.white } };
+        public static GUIStyle Label => label ??= new GUIStyle(GUI.skin.label) { fontSize = 24, fontStyle = FontStyle.Bold, wordWrap = true, normal = { textColor = Color.white } };
         public static GUIStyle Title => title ??= new GUIStyle(GUI.skin.label) { fontSize = 44, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, normal = { textColor = Color.white } };
-        public static GUIStyle Button => button ??= new GUIStyle(GUI.skin.button) { fontSize = 20 };
-        public static GUIStyle Field => field ??= new GUIStyle(GUI.skin.textField) { fontSize = 22, alignment = TextAnchor.MiddleLeft };
+        public static GUIStyle Button => button ??= new GUIStyle(GUI.skin.button) { fontSize = 22, fontStyle = FontStyle.Bold };
+        public static GUIStyle Field => field ??= new GUIStyle(GUI.skin.textField) { fontSize = 24, alignment = TextAnchor.MiddleLeft };
 
         // ---- menu and lobby skin (textures from the model kit; flat fallbacks if they are missing) ----
 
