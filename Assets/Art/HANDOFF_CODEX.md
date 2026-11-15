@@ -1,5 +1,7 @@
 # Art → Codex handoff
 
+> **New user-approved future art task (2026-10-30):** See [Claude readability handoff](HANDOFF_CLAUDE_READABILITY.md) before modeling number tokens or port signs. Keep the original illustrated building-cost card; the user rejected its temporary text-only replacement.
+
 > **Start with `/CODEX_HANDOFF.md`** (repo root): the current state of the whole project. This file is the round-by-round log.
 
 _Last updated 2026-10-30 by Claude._
@@ -124,6 +126,26 @@ Tested: 12/12 EditMode. Live: robber drag driven by Input System mouse events (p
 ### Round 12 (2026-10-30): Esc menu + settings, rules fixes
 - `GameSettings.cs` (new) and the Esc menu in `OnlineGame` (Resume / Settings / Controls / Leave / Quit). The main menu has Settings too.
 - Rules: discard half on a 7 (`Phase.Discard`), Longest Road (+2 VP), win check at turn start. Details are in `/CODEX_HANDOFF.md` §1. EditMode 15/15.
+
+### Round 13 (2026-11-09): number tokens and port signs are on the models; screen-space badges removed (done by Claude with the user's permission, uncommitted)
+- Art: `SM_Token_{02..12}` have a near-black body/rim, white face, larger digits and pips (6/8 red, 6/9 underlined). Footprint, height 0.126, pivot and `TokenFace` unchanged.
+- Art: `SM_HarborToken_*` are now rectangular signs (1.22 × 0.80) sitting at water level with no post: resource-coloured rim (cream for Generic), near-black plate, white resource name, plate top y 0.225. New `SM_HarborRate_{2,3,4}` hold the white "N:1" and share the sign's origin. All registered in `ModelKit.asset`.
+- Code: `OnlineGame.DrawBoardNumbers` and its call removed. `BoardView.Build(s, viewerYaw)` faces tokens with `Euler(0, viewerYaw, 0)` and signs with `Euler(0, viewerYaw + 90, 0)`, and picks `SM_HarborRate_{rate}` from the ruleset (a rate with no model logs a warning and shows no ratio). `CameraRig.SeatYaw` added; `OnlineGame.Show` passes it. Per-client presentation only, no networking or rules touched.
+- Harbor rates outside 2–4 need another `SM_HarborRate_N` model.
+- At water level the dock's railings and boat draw over the sign edges (thin lines; text stays readable).
+- Checked in Play mode at 1280×720: standard board seats 0 and 1, extended board seat 0, no console errors or warnings.
+
+### Round 14 (2026-11-10 → 11-12): square port signs, separate name label, angled seat camera (done by Claude with the user's permission, uncommitted)
+- Art: ports are now a square sign (`SM_HarborToken_*`, 0.79 × 0.79, plate top 0.225) with `SM_HarborDock` as a boardwalk around three sides. The lettering is two models that share the sign's origin: `SM_HarborRate_{2,3,4}` (big "N:1", upper part) and new `SM_HarborLabel_{Brick,Generic,Grain,Lumber,Ore,Wool}` (resource name, or "ANY", underneath).
+- Code: `BoardView.Build` spawns the plate and dock along the coast (`AlongX(outward)`, sign at `HarborSignOut` 0.51 out) and the rate + label with `signFacing` (`viewerYaw + 90`), so the lettering reads upright from the seat.
+- Fix (11-12): the six `SM_HarborLabel_*.fbx.meta` had been created with different import settings (bakeAxisConversion off, animation on, no M_HexPalette remap), which turned the name 180° so it sat upside down on top of the ratio. They now match the other board FBX metas. A board built before a reimport loses the label material (magenta) until it is rebuilt.
+- Code: `CameraRig.TopDownPitch` 74 → 60 → **52** (the user asked for more tilt), distances 15 / 18.5 → **14 / 17.3** so the board fills more of the screen. Standard board checked live; extended framing scaled by the same ratio, not yet checked.
+- Art (11-12, HD pass, no code impact): `T_HexTerrain` 4096 (same swatch layout ×2, importer max 4096, aniso 8), `T_Ocean` 4096 source / imported at 2048 aniso 8, `T_TableWood` 4096 (aniso 8), `T_TableFelt` 2048 (aniso 8). Re-exported with bevels/chamfers, same bounds, pivots and heights: `SM_Token_*`, `SM_VertexPad`, `SM_HarborDock`, `SM_HarborToken_*`, `SM_Table_Standard/Extended` (rounded rim edges, rim grain UVs). Terrain tile meshes unchanged.
+- Lighting (11-12, matched to the Blender previews): `MainMenu.ShowGameplay` now calls `ApplyBoardLighting()`. It sets ambient to **Flat, linear (0.50, 0.54, 0.61)** because the dim room HDRI is only the backdrop and gave a murky blue fill of about 0.15–0.24. It also makes the directional light **white** (it was Unity's default warm 1/0.957/0.839). `M_HexTerrain`, `M_HexPalette` and `M_Ocean` `_BaseColor` are now **1.0** (were 0.76 / 0.9 / 0.8, which darkened the textures).
+- Pieces (11-12): the 12 `SM_Piece_<Set>_{Settlement,City}` now have black ink lines (0.014 square tubes on `M_Outline`) along every hard edge (dihedral > 28°) plus the silhouette shell. That's about 2.5k tris per settlement and 3.8k per city; bounds unchanged. `BoardView.Sync` places them **upright** with `Euler(0, viewYaw + BuildingTurn, 0)` (`BuildingTurn = 60`, `viewYaw` saved in `Build`). It replaces Codex's sideways "profile" rotation, which suited the old top-down camera. Roads are unchanged (no ink lines yet). The lobby renders `T_UI_Piece_*` still show the old pieces.
+- Pieces (11-15, art only, no code impact): the six `SM_Piece_<Set>_Road` now have the same black ink lines: 0.014 tubes on `M_Outline` along the body's top and vertical corners, where the body meets the cream strip, and around the strip's top rim. That's 444 tris each. Bounds (0.658 × 0.246 × 0.144), pivot, mesh names and materials are unchanged, so `LaneFloor` placement is unaffected. The six `T_UI_Piece_{Red,Blue,Yellow,White,Orange,Green}` lobby renders were re-rendered at the same 320×320 size and file names (GUIDs kept) from the current inked settlement and city. Checked in Play mode (test game, standard board, seat 0): houses and cities stand upright on their pads, and roads sit in their lanes, all with ink lines.
+- Dice (11-12): `DiceRoller` now throws onto the **board**, board-game style. The pre-simulated physics arena is a floor at y 0.36 (just above the number tokens), a 12-wall invisible ring of radius 3.9 standard / 5.0 extended, and a lid. Dice are 1.9× (0.57 across) and are tossed in from the roller's edge toward the middle. They settle in about 2.2–2.9 s near the centre, hold for 1.6 s, then hop over 0.7 s to the table wood on the side to the roller's right (`ParkTurn -60`, inset 1.15) and stay there showing the result. The roller's own side is below the seat camera's view. `Duration` is still the time to rest, so `OnlineGameFeedback` timing is unchanged. The result and face-turn logic are unchanged.
+- Settings: `PC_RPAsset` MSAA off → **4×**. The game camera had no anti-aliasing at all (no URP camera data, MSAA 1), which made the board edges jagged and soft.
 
 ## Unchanged (no code impact)
 - Placement heights: `PlateTop 0.226`, `TokenFace 0.343`, `PadTop 0.215`, `LaneFloor 0.151`. All pivots are bottom-centre.
