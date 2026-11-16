@@ -29,7 +29,7 @@ namespace FriendslopHexGame.Game
         const int SessionCapacity = 10;
         const string RejoinCodeKey = "rejoin.code", RejoinSeatKey = "rejoin.key";
         const string MsgHello = "ef.hello", MsgProfile = "ef.profile", MsgLobby = "ef.lobby", MsgStart = "ef.start", MsgKey = "ef.key";
-        const string MsgAction = "ef.action", MsgUpdate = "ef.update", MsgError = "ef.error", MsgPresence = "ef.presence";
+        const string MsgAction = "ef.action", MsgUpdate = "ef.update", MsgError = "ef.error", MsgPresence = "ef.presence", MsgShow = "ef.show";
 
         public sealed class LobbyPlayer
         {
@@ -105,6 +105,12 @@ namespace FriendslopHexGame.Game
         /// <summary>Host side: a player got back into their seat and needs the current state.</summary>
         public event Action<ulong> PlayerRejoined;
         public event Action<string> ErrorReceived;
+        /// <summary>
+        /// A cosmetic cue (what a player is doing: holding the robber, hovering a card to steal, playing a card).
+        /// Host side: the seat that sent it and its JSON. Client side: -1 and the JSON the host relayed.
+        /// Cues never change the game; only actions do.
+        /// </summary>
+        public event Action<int, string> ShowReceived;
         public event Action<string> Disconnected;
 
         ISession session;
@@ -181,6 +187,7 @@ namespace FriendslopHexGame.Game
                 [MsgUpdate] = (sender, reader) => { if (!IsHost) UpdateReceived?.Invoke(Read(reader)); },
                 [MsgError] = (sender, reader) => ErrorReceived?.Invoke(Read(reader)),
                 [MsgPresence] = (sender, reader) => { if (!IsHost) SeatConnected = JsonConvert.DeserializeObject<bool[]>(Read(reader)); },
+                [MsgShow] = (sender, reader) => OnShow(sender, Read(reader)),
             };
             foreach (var pair in handlers) nm.CustomMessagingManager.RegisterNamedMessageHandler(pair.Key, pair.Value);
             nm.OnClientConnectedCallback += OnClientConnected;
@@ -428,6 +435,19 @@ namespace FriendslopHexGame.Game
         void OnAction(ulong sender, string json)
         {
             if (IsHost && Info != null && Info.Seats.TryGetValue(sender, out int seat)) ActionReceived?.Invoke(seat, json);
+        }
+
+        /// <summary>Sends a cosmetic cue: the host to every other player, a client to the host (which relays it).</summary>
+        public void SendShow(string cueJson)
+        {
+            if (IsHost) SendToRemotes(MsgShow, cueJson);
+            else SendToServer(MsgShow, cueJson);
+        }
+
+        void OnShow(ulong sender, string json)
+        {
+            if (!IsHost) ShowReceived?.Invoke(-1, json);
+            else if (Info != null && Info.Seats.TryGetValue(sender, out int seat)) ShowReceived?.Invoke(seat, json);
         }
 
         /// <summary>Host only: sends the full state to every other player.</summary>

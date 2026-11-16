@@ -72,6 +72,7 @@ namespace FriendslopHexGame.Game
             botSeats = Enumerable.Range(0, info.Names.Count).Select(info.IsBot).ToArray();
             nextBotAction = Time.unscaledTime + BotActionDelay;
             net.ErrorReceived += Toast;
+            net.ShowReceived += OnShow;
             net.Disconnected += message => problem = message;
             if (net.IsHost)
             {
@@ -120,6 +121,8 @@ namespace FriendslopHexGame.Game
             shownRoll = s.RollCount;
             state = s;
             board.Sync(s);
+            NoteRobber(s);
+            NoteDevCards(s);
             NoteGains(s, rolled);
             NoteMoments(s, rolled);
             if (!MyTurn) tool = Tool.None;
@@ -190,6 +193,7 @@ namespace FriendslopHexGame.Game
         void Run(int seat, GameAction action)
         {
             var events = new List<GameEvent>();
+            var moment = MomentFor(seat, action);   // read before the action changes the state
             string error = engine.Apply(seat, action, events);
             if (error != null)
             {
@@ -198,9 +202,10 @@ namespace FriendslopHexGame.Game
                 else Debug.LogWarning("Test bot action rejected: " + error);
                 return;
             }
+            if (moment != null) Broadcast(moment);   // reaches every screen just ahead of the state it belongs to
             Show(engine.State);
             if (!localTest) PublishState();
-            nextBotAction = Time.unscaledTime + BotActionDelay;
+            nextBotAction = Time.unscaledTime + Mathf.Max(BotActionDelay, MomentPause(moment));
         }
 
         void Toast(string text)
@@ -223,12 +228,49 @@ namespace FriendslopHexGame.Game
                 int owing = Enumerable.Range(0, state.Players.Count).Where(p => IsBotSeat(p) && p < state.DiscardOwed.Length && state.DiscardOwed[p] > 0).DefaultIfEmpty(-1).First();
                 if (owing >= 0) { nextBotAction = Time.unscaledTime + BotActionDelay; Run(owing, TestBot.Discard(state, owing)); }
             }
+            else if (runsBots && IsBotSeat(state.Current) && state.Phase == Phase.StealCard) BotSteal();
             else if (runsBots && IsBotSeat(state.Current) && state.Phase != Phase.GameOver && Time.unscaledTime >= nextBotAction)
             {
                 var action = TestBot.Choose(state);
                 nextBotAction = Time.unscaledTime + BotActionDelay;
                 if (action != null) Run(state.Current, action);
             }
+            if (state.Phase != Phase.StealCard) botStealStart = -1;
+        }
+
+        float botStealStart = -1;
+        int botStealShown;
+
+        /// <summary>
+        /// A bot's steal, acted out so the table can follow it like a human's: it settles on a victim, runs along a few
+        /// of their cards, then takes one. The victim is the bot's normal choice; only the timing is added.
+        /// </summary>
+        void BotSteal()
+        {
+            float now = Time.unscaledTime;
+            if (now < nextBotAction) return;
+            var action = TestBot.Choose(state);
+            if (action == null || action.Type != ActionType.Steal || action.Target < 0 || action.Target >= state.Players.Count)
+            {
+                if (action != null) Run(state.Current, action);
+                return;
+            }
+            if (botStealStart < 0) { botStealStart = now; botStealShown = int.MinValue; }
+            const float Choose = 0.6f, Reach = 0.4f, PerCard = 0.28f;
+            float t = now - botStealStart;
+            int count = Mathf.Max(1, state.Players[action.Target].CardCount), steps = Mathf.Min(count, 4);
+            int victim = t < Choose ? -1 : action.Target;
+            int step = t < Choose + Reach ? -1 : Mathf.Min(steps - 1, Mathf.FloorToInt((t - Choose - Reach) / PerCard));
+            int card = step < 0 ? -1 : (state.Turn + step) % count;
+            if (victim * 64 + card != botStealShown)
+            {
+                botStealShown = victim * 64 + card;
+                Broadcast(new ShowCue { Kind = CueStealPick, Seat = state.Current, A = victim, B = card });
+            }
+            if (t < Choose + Reach + steps * PerCard + 0.2f) return;
+            botStealStart = -1;
+            action.Give = Mathf.Max(0, card);
+            Run(state.Current, action);
         }
 
         void Update()
@@ -237,6 +279,8 @@ namespace FriendslopHexGame.Game
             UpdateBots();
             UpdateTargets();
             UpdateFeedback();
+            UpdateRobberShow();
+            UpdateMoments();
             // Esc opens/closes the pause menu (the game keeps running for everyone else); while open the board ignores clicks.
             var keys = Keyboard.current;
             if (keys != null && keys.escapeKey.wasPressedThisFrame) { paused = !paused; pausePage = PausePage.Main; }
@@ -321,8 +365,13 @@ namespace FriendslopHexGame.Game
                             var pick = hit.collider.GetComponent<Pick>();
                             if (pick != null && pick.Kind == PickKind.Hex) { target = pick.Id; break; }
                         }
-                    if (target >= 0 && target != state.Robber) Act(GameAction.Of(ActionType.MoveRobber, target));
-                    board.Sync(state);   // set it down on the new hex, or back where it was
+                    if (target >= 0 && target != state.Robber)
+                    {
+                        // It waits above the tile until the move comes back as a state, then drops onto it.
+                        robberHoverUntil = Time.time + 1.2f;
+                        Act(GameAction.Of(ActionType.MoveRobber, target));
+                    }
+                    else SendCursor(new ShowCue { Kind = CueRobberLetGo });   // back where it was, on every screen
                 }
             }
             PlaceHand(robber);
@@ -459,21 +508,25 @@ namespace FriendslopHexGame.Game
             if (Event.current.type == EventType.Layout) hudRects.Clear();
 
             DrawPlayers(w);
-            DrawPhasePanel(w);
+            if (GameSettings.ShowPhaseHelp) DrawPhasePanel(w);
             DrawCostsCard(w);
             DrawBar(w);
             if (localTest)
             {
-                var testPanel = Hud(new Rect(16, RefHeight - 320, 300, 54));
+                var testPanel = Hud(new Rect(16, RefHeight - 372, 300, 54));   // clear of the development card row above the hand
                 if (Btn(new Rect(testPanel.x + 8, testPanel.y + 8, 284, 38), "Back to menu")) Leave();
             }
             var popPivot = new Vector2(w / 2, 330);
             if (trading) { BeginPop("bank", new Vector2(w / 2, RefHeight - 330)); DrawTrade(w); EndPop(); }
             DrawEconomy(w);
-            if (MyTurn && state.Phase == Phase.StealCard) { BeginPop("steal", popPivot); DrawSteal(w); EndPop(); }
+            // The thief picks; everyone else watches the same panel follow the thief's cursor.
+            if (state.Phase == Phase.StealCard) { BeginPop(MyTurn ? "steal" : "watch steal", popPivot); DrawSteal(w, MyTurn); EndPop(); }
             if (state.Phase == Phase.Discard && mySeat >= 0 && mySeat < state.DiscardOwed.Length && state.DiscardOwed[mySeat] > 0) { BeginPop("discard", popPivot); DrawDiscard(w); EndPop(); }
             DrawHarborTip();
+            DrawRobberEvent(w);
             DrawFeedback(w);
+            DrawStealReveal(w);
+            DrawDevMoment(w);
 
             if (toast != null && Time.time < toastUntil)
             {
@@ -634,75 +687,6 @@ namespace FriendslopHexGame.Game
             Number(badge, "backs" + Mathf.RoundToInt(area.x) + "_" + Mathf.RoundToInt(area.y), count, UITheme.Caption, UITheme.Text);
         }
 
-        // ---- robber steal: pick an opponent on the robber's hex, then one of their face-down cards ----
-
-        void DrawSteal(float w)
-        {
-            var victims = Rules.StealVictims(state, mySeat);
-            if (victims.Count == 0) return;
-            if (!victims.Contains(stealFrom)) stealFrom = victims.Count == 1 ? victims[0] : -1;
-            var r = Hud(new Rect(w / 2 - 380, 110, 760, stealFrom < 0 ? 210 : 440));
-            var title = new GUIStyle(Label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-            GUI.Label(new Rect(r.x, r.y + 10, r.width, 36), stealFrom < 0 ? "Who do you steal from?" : $"Pick one of {state.Players[stealFrom].Name}'s cards", title);
-
-            // Opponent choice (shown whenever more than one player can be robbed)
-            if (victims.Count > 1)
-            {
-                float bw = Mathf.Min(220, (r.width - 40 - 12 * (victims.Count - 1)) / victims.Count);
-                float bx = r.center.x - (bw * victims.Count + 12 * (victims.Count - 1)) / 2;
-                for (int i = 0; i < victims.Count; i++)
-                {
-                    int v = victims[i];
-                    var b = new Rect(bx + i * (bw + 12), r.y + 56, bw, 120);
-                    Round(b, v == stealFrom ? new Color(1, 1, 1, 0.22f) : new Color(0, 0, 0, 0.35f), UITheme.RadiusSmall);
-                    if (v == stealFrom) Round(b, UITheme.Gold, UITheme.RadiusSmall, 3.5f);
-                    Round(new Rect(b.x + 8, b.y + 4, b.width - 16, 6), PieceSets.Colours[state.Players[v].PieceSet], 3);
-                    GUI.Label(new Rect(b.x, b.y + 10, b.width, 30), state.Players[v].Name, new GUIStyle(Label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold });
-                    DrawCardBacks(new Rect(b.center.x - 37, b.y + 44, 74, 54), state.Players[v].CardCount);
-                    if (GUI.Button(b, GUIContent.none, GUIStyle.none)) stealFrom = v;
-                }
-            }
-            if (stealFrom < 0) return;
-
-            // Their hand, face down and fanned out; the hovered card lifts, clicking it steals (the card taken is random).
-            int count = state.Players[stealFrom].CardCount;
-            const float cw = 96, ch = 150;
-            var area = new Rect(r.x + 30, r.y + (victims.Count > 1 ? 196 : 70), r.width - 60, 220);
-            float step = count > 1 ? Mathf.Min(70, (area.width - cw) / (count - 1)) : 0;
-            float start = area.center.x - (cw + step * (count - 1)) / 2;
-            var back = ModelKit.Instance != null ? ModelKit.Instance.CardBack : null;
-            var mouse = Mouse.current;
-            Vector2 pointer = mouse == null ? new Vector2(-9999, -9999) : PointerToGui(mouse.position.ReadValue().x, mouse.position.ReadValue().y);
-            int hovered = -1;
-            var rects = new Rect[count];
-            var angles = new float[count];
-            for (int i = 0; i < count; i++)
-            {
-                float fan = count == 1 ? 0 : 2f * i / (count - 1) - 1;
-                rects[i] = new Rect(start + step * i, area.y + 20 + 16 * fan * fan, cw, ch);
-                angles[i] = fan * 10;
-                Vector2 local = (Vector2)(Quaternion.Euler(0, 0, -angles[i]) * (Vector3)(pointer - rects[i].center)) + rects[i].center;
-                if (rects[i].Contains(local)) hovered = i;
-            }
-            var matrix = GUI.matrix;
-            for (int i = 0; i < count; i++)
-            {
-                var card = rects[i];
-                float angle = angles[i];
-                if (i == hovered) { card.y -= 26; angle = 0; }
-                RotateGui(angle, card.center);
-                Box(new Rect(card.x + 4, card.y + 5, card.width, card.height), new Color(0, 0, 0, 0.35f));
-                if (back != null) GUI.DrawTexture(card, back, ScaleMode.StretchToFill);
-                else Box(card, new Color(0.62f, 0.22f, 0.12f));
-                GUI.matrix = matrix;
-            }
-            if (hovered >= 0 && Event.current.type == EventType.MouseDown && Event.current.button == 0)
-            {
-                Event.current.Use();
-                Act(new GameAction { Type = ActionType.Steal, Target = stealFrom, Give = hovered });
-                stealFrom = -1;
-            }
-        }
         /// <summary>
         /// Rotates following GUI drawing about a point given in scaled GUI units. RotateAroundPivot expects screen pixels,
         /// so without converting, rotations drift whenever the window isn't the 900-px reference height.
@@ -903,16 +887,19 @@ namespace FriendslopHexGame.Game
             if (!main || state.IsSpecialBuild) trading = false;
         }
 
-        // One card per resource, compressed into a fan as the hand grows.
+        // The hand: one card per resource, compressed into a fan as the hand grows. Development cards are a separate row above it.
         void DrawHand(Rect area, PlayerState player)
         {
             hudRects.Add(area);
-            var caption = new GUIStyle(Label) { fontSize = UITheme.Caption, alignment = TextAnchor.MiddleCenter };
-            Round(new Rect(area.center.x - 150, RefHeight - 42, 300, 34), Panel, 14);
-            Text(new Rect(area.x, RefHeight - 42, area.width, 34), $"YOUR HAND  ·  {player.CardCount} cards", UITheme.Caption, UITheme.Text, TextAnchor.MiddleCenter);
+            int devCount = HandDevCount(player);
+            string caption = $"YOUR HAND  ·  {player.CardCount} cards" + (devCount > 0 ? $"  +  {devCount} dev" : "");
+            Round(new Rect(area.center.x - 190, RefHeight - 42, 380, 34), Panel, 14);
+            Text(new Rect(area.x, RefHeight - 42, area.width, 34), caption, UITheme.Caption, UITheme.Text, TextAnchor.MiddleCenter);
             // Cards still flying in from the board are not in the hand yet.
-            int count = 0;
-            for (int resource = 0; resource < RulesetConfig.ResourceCount; resource++) count += HandShown(player, resource);
+            int resourceCount = 0;
+            for (int resource = 0; resource < RulesetConfig.ResourceCount; resource++) resourceCount += HandShown(player, resource);
+            DrawDevRow(area, player, devCount);
+            int count = resourceCount;
             if (count == 0) return;
             // Held like a hand of playing cards: every card turns about one point well below the hand, so they arc
             // and overlap with each card's left edge and corner showing. The spread tightens as the hand grows.
@@ -920,37 +907,64 @@ namespace FriendslopHexGame.Game
             float per = count > 1 ? Mathf.Min(8.5f, MaxSpread / (count - 1)) : 0;
             var pivot = new Vector2(area.center.x, area.y + 40 + height / 2 + Radius);
             var rects = new Rect[count];
-            var resources = new int[count];
+            var cards = new int[count];
             var angles = new float[count];
             int hovered = -1, index = 0;
             var mouse = Mouse.current;
             Vector2 pointer = mouse == null ? new Vector2(-10000, -10000) :
                 PointerToGui(mouse.position.ReadValue().x, mouse.position.ReadValue().y);
+            void Place(int card)
+            {
+                float angle = (index - (count - 1) / 2f) * per;
+                var centre = pivot + new Vector2(Mathf.Sin(angle * Mathf.Deg2Rad), -Mathf.Cos(angle * Mathf.Deg2Rad)) * Radius;
+                rects[index] = new Rect(centre.x - width / 2, centre.y - height / 2, width, height);
+                cards[index] = card;
+                angles[index] = angle;
+                Vector2 local = (Vector2)(Quaternion.Euler(0, 0, -angle) * (Vector3)(pointer - rects[index].center)) + rects[index].center;
+                if (rects[index].Contains(local)) hovered = index;
+                index++;
+            }
             for (int resource = 0; resource < RulesetConfig.ResourceCount; resource++)
-                for (int copy = 0; copy < HandShown(player, resource); copy++, index++)
-                {
-                    float angle = (index - (count - 1) / 2f) * per;
-                    var centre = pivot + new Vector2(Mathf.Sin(angle * Mathf.Deg2Rad), -Mathf.Cos(angle * Mathf.Deg2Rad)) * Radius;
-                    rects[index] = new Rect(centre.x - width / 2, centre.y - height / 2, width, height);
-                    resources[index] = resource;
-                    angles[index] = angle;
-                    Vector2 local = (Vector2)(Quaternion.Euler(0, 0, -angles[index]) * (Vector3)(pointer - rects[index].center)) + rects[index].center;
-                    if (rects[index].Contains(local)) hovered = index;
-                }
+                for (int copy = 0; copy < HandShown(player, resource); copy++) Place(resource);
+            void Draw(Rect rect, int i, bool raised) => DrawResourceCard(rect, cards[i], angles[i], raised);
             // Two hands hold the fan from below, in this player's skin tone: palms and fingers behind the cards,
             // thumbs pressing on the front. The right hand is the left one mirrored.
             var kit = ModelKit.Instance;
             DrawHolders(kit != null ? kit.HandBack : null, rects, angles, hovered);
             for (int i = 0; i < count; i++)
-                if (i != hovered) DrawResourceCard(rects[i], resources[i], angles[i], false);
+                if (i != hovered) Draw(rects[i], i, false);
             DrawHolders(kit != null ? kit.HandThumb : null, rects, angles, hovered);
-            if (hovered >= 0)
+            if (hovered < 0) return;
+            // The hovered card slides out along its own direction, keeping its tilt.
+            var lifted = rects[hovered];
+            float a = angles[hovered] * Mathf.Deg2Rad;
+            lifted.position += new Vector2(Mathf.Sin(a), -Mathf.Cos(a)) * 36;
+            Draw(lifted, hovered, true);
+        }
+
+        /// <summary>
+        /// My development cards, as their own row of smaller cards just above the resource fan, so the two never mix.
+        /// The card under the cursor lifts; clicking it opens the panel, where it can be read and played.
+        /// </summary>
+        void DrawDevRow(Rect area, PlayerState player, int devCount)
+        {
+            if (devCount == 0) return;
+            const float width = 80, height = 115;
+            float step = devCount > 1 ? Mathf.Min(width + 8, (area.width - 60 - width) / (devCount - 1)) : 0;
+            var row = new Rect(area.x + 8, area.y - 96, width + step * (devCount - 1), height);
+            hudRects.Add(row);
+            var pointer = Event.current.mousePosition;
+            int hovered = -1;
+            for (int d = 0; d < devCount; d++)
+                if (new Rect(row.x + d * step, row.y, d == devCount - 1 ? width : Mathf.Max(step, 1), height).Contains(pointer)) hovered = d;
+            for (int d = 0; d < devCount; d++)
+                if (d != hovered) DrawHandDevCard(new Rect(row.x + d * step, row.y, width, height), player.Development[d], 0, false);
+            if (hovered < 0) return;
+            DrawHandDevCard(new Rect(row.x + hovered * step, row.y - 14, width, height), player.Development[hovered], 0, true);
+            if (GUI.enabled && Event.current.type == EventType.MouseDown && Event.current.button == 0)
             {
-                // The hovered card slides out along its own direction, keeping its tilt.
-                var raised = rects[hovered];
-                float a = angles[hovered] * Mathf.Deg2Rad;
-                raised.position += new Vector2(Mathf.Sin(a), -Mathf.Cos(a)) * 36;
-                DrawResourceCard(raised, resources[hovered], angles[hovered], true);
+                Event.current.Use();
+                OpenDevelopment((int)player.Development[hovered].Kind);
             }
         }
 

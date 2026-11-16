@@ -44,7 +44,15 @@ namespace FriendslopHexGame.Core
             if (s.IsSpecialBuild || (s.Phase != Phase.Roll && s.Phase != Phase.Main)) return "You cannot play a development card now.";
             if (a.Target < 0 || a.Target >= p.Development.Count) return "Choose a development card.";
             var card = p.Development[a.Target];
-            if (card.Kind == DevelopmentKind.VictoryPoint) return "Victory point cards count automatically when you can win.";
+            if (card.Kind == DevelopmentKind.VictoryPoint)
+            {
+                // Revealing a point is not a card effect: no one-per-turn limit and no wait after buying.
+                p.Development.RemoveAt(a.Target);
+                p.VictoryCardsPlayed++;
+                Emit(events, "development", player, $"{p.Name} played a victory point.");
+                CheckWin(player, events);
+                return null;
+            }
             if (s.DevelopmentPlayed) return "Only one development card per action window.";
             if (card.BoughtWindow >= s.Turn) return "That card was bought in this action window.";
             if (card.Kind == DevelopmentKind.Monopoly && (a.Get < 0 || a.Get >= RulesetConfig.ResourceCount)) return "Choose a resource.";

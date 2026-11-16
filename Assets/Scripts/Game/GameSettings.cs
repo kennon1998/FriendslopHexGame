@@ -24,12 +24,13 @@ namespace FriendslopHexGame.Game
         const string ShowHarborTipsKey = "set.harbortips";
         const string TopDownViewKey = "set.topdown";
         const string ReduceMotionKey = "set.reducemotion";
+        const string ShowPhaseHelpKey = "set.phasehelp";
 
         public static int Quality, DisplayMode, ResolutionIndex, FrameCap;
         public static bool VSync;
         public static float MasterVolume, MusicVolume, EffectsVolume;
         public static float OrbitSensitivity, ZoomSpeed;
-        public static bool InvertY, ShowHarborTips, TopDownView, ReduceMotion;
+        public static bool InvertY, ShowHarborTips, TopDownView, ReduceMotion, ShowPhaseHelp;
 
         static readonly int[] FrameCaps = { 30, 60, 120, 144, 0 };
         static readonly string[] DisplayModes = { "Fullscreen", "Borderless", "Windowed" };
@@ -60,6 +61,7 @@ namespace FriendslopHexGame.Game
             InvertY = PlayerPrefs.GetInt(InvertYKey, 0) == 1;
             ShowHarborTips = PlayerPrefs.GetInt(ShowHarborTipsKey, 1) == 1;
             ReduceMotion = PlayerPrefs.GetInt(ReduceMotionKey, 0) == 1;
+            ShowPhaseHelp = PlayerPrefs.GetInt(ShowPhaseHelpKey, 1) == 1;
             TopDownView = true; // Gameplay is always overhead; ignore legacy saved camera choices.
         }
 
@@ -78,6 +80,7 @@ namespace FriendslopHexGame.Game
             PlayerPrefs.SetInt(InvertYKey, InvertY ? 1 : 0);
             PlayerPrefs.SetInt(ShowHarborTipsKey, ShowHarborTips ? 1 : 0);
             PlayerPrefs.SetInt(ReduceMotionKey, ReduceMotion ? 1 : 0);
+            PlayerPrefs.SetInt(ShowPhaseHelpKey, ShowPhaseHelp ? 1 : 0);
             PlayerPrefs.SetInt(TopDownViewKey, TopDownView ? 1 : 0);
             PlayerPrefs.Save();
         }
@@ -100,7 +103,7 @@ namespace FriendslopHexGame.Game
 
         public static void ResetDefaults()
         {
-            foreach (var key in new[] { QualityKey, DisplayModeKey, ResolutionKey, VSyncKey, FrameCapKey, MasterVolumeKey, MusicVolumeKey, EffectsVolumeKey, OrbitSensitivityKey, ZoomSpeedKey, InvertYKey, ShowHarborTipsKey, TopDownViewKey, ReduceMotionKey })
+            foreach (var key in new[] { QualityKey, DisplayModeKey, ResolutionKey, VSyncKey, FrameCapKey, MasterVolumeKey, MusicVolumeKey, EffectsVolumeKey, OrbitSensitivityKey, ZoomSpeedKey, InvertYKey, ShowHarborTipsKey, TopDownViewKey, ReduceMotionKey, ShowPhaseHelpKey })
                 PlayerPrefs.DeleteKey(key);
             Load();
             Apply();
@@ -156,6 +159,8 @@ namespace FriendslopHexGame.Game
                     Note(ref row, "Right-drag / Q/E rotate · Scroll zoom · Space restore view · Esc menu. Top-down keeps the camera overhead.");
                     break;
                 case Tab.Interface:
+                    changed |= Toggle(ref row, "Turn help panel", ref ShowPhaseHelp);
+                    Note(ref row, "The top-right panel that explains the current phase.");
                     changed |= Toggle(ref row, "Reduce motion", ref ReduceMotion);
                     Note(ref row, "Turns off button, panel and banner scaling. Fades and sounds stay.");
                     Note(ref row, "Text and panels follow one theme (UITheme). Interface sounds use the Effects volume.");

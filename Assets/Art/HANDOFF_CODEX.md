@@ -171,6 +171,19 @@ Tested: 12/12 EditMode. Live: robber drag driven by Input System mouse events (p
 - Checked in Play mode at a 1046×528 Game view: main menu, settings, test page, in-game HUD, development and player-trade popups, pause menu, a banner. EditMode 36/36. **Not viewed:** the online lobby, bank trade, steal, discard and game-over popups, banners firing during real play, and the sounds (not listened to).
 - Not done from the guide: gamepad navigation and device glyphs, text/HUD scale sliders, a high-contrast mode, uGUI/TextMeshPro, and the camera comfort settings. Some compact labels are still 18–20 (player-strip "road N" and "cards", bank chips, phase explanation).
 
+### Round 17 (2026-11-16): shared robber event, watched steal, development card overhaul (done by Claude with the user's permission, uncommitted)
+The user allowed the Game scripts and `NetSession` for this. `Assets/Scripts/Core/` was not touched.
+- **New network message `ef.show`** (`NetSession.SendShow` / `ShowReceived`): small cosmetic "cues", never game state. A client sends its own cursor to the host; the host checks that it is that seat's turn, stamps the seat and relays it to everyone. The host also sends "moment" cues right before the state they belong to. Cue kinds (`OnlineGame.ShowCue`): robber hold (board x/z, about 12 per second while dragging), robber let go, steal pick (victim seat + hovered card), stolen (thief, victim, card index, **never the resource**), dev card bought (seat only), dev card played (seat, kind, Monopoly resource + cards taken, Year of Plenty picks).
+- **`OnlineGameShow.cs` (new)**: everything all players watch.
+  - Robber: red frame round the screen and a ribbon naming who has it during `MoveRobber` / `StealCard`; the piece follows the mover's drag live on every screen with their name over it; on a hex change it flies in an arc and lands with outline, sparks, thud and "BLOCKED". `BoardView.Sync` still sets the rest position; `UpdateRobberShow` owns the transform every frame except during the local drag.
+  - Steal: `DrawSteal(w, mine)` is the one picker. The thief's is clickable; everyone else sees the same panel driven by the thief's cues (chosen victim, lifted card, a marker in the thief's colour). Possible victims get a red frame on the player strip, the chosen one a TARGET chip.
+  - Reveal (`StealReveal`): the card rises, holds and flies to the thief. Only the thief and the victim see it turn face up (each works the resource out from its own hand change in `ClaimStolenCard`); others see the back and "X stole a card from Y".
+  - Bots: `BotSteal` acts the steal out (choose, run along a few cards, take) with the bot's normal victim. `Run` holds bots back for the length of a moment (`MomentPause`).
+- **`DevCards.cs` (new)**: card art `Resources/Cards/dev_{knight,victory,roads,plenty,monopoly,back}.png` (512x740, source `assets_src/blender/dev_cards/make_dev_cards.py` + `dev_cards.blend`, original models). Dev cards sit in the hand fan after the resources (NEW tag when bought this turn); clicking one opens the panel. The panel shows the five kinds with counts, the deck and Buy, the selected card's rule, the reason it cannot be played, and the Year of Plenty / Monopoly pickers. The old text list in `EconomyUi.cs` is removed.
+- Shared card moments (`DevMoment`): a bought card flies face down from the deck to its owner (the buyer sees it turn over, "You drew ..."); a played card flips up mid-table with the player's name and its effect.
+- Other edits: `OnlineGame.cs` (hooks in `Begin`, `Show`, `Run`, `UpdateBots`, `Update`, `OnGUI`, drag release, `DrawHand`), `OnlineGameFeedback.cs` (a stolen card no longer flies in from the bank).
+- Tested: EditMode 36/36. Play mode, local test with bots: robber ribbon and frame, thief picker, steal reveal as thief, spectator picker with TARGET, played-card moment, the card panel and hand. **Not tested: two real clients over Relay** (cue relay, live robber drag seen remotely, reveal as victim). Opponents' dev card counts are still hidden; showing them needs a public count in `PlayerState.ForViewer` (Core).
+
 ## Unchanged (no code impact)
 - Placement heights: `PlateTop 0.226`, `TokenFace 0.343`, `PadTop 0.215`, `LaneFloor 0.151`. All pivots are bottom-centre.
 - Roads are still about 0.66 long and at most 0.31 wide, which fits the lane.
@@ -181,3 +194,20 @@ Tested: 12/12 EditMode. Live: robber drag driven by Input System mouse events (p
 - **The painted logo in `T_UI_MenuBackground` is misspelled: it reads "FriendSlcp".** If it isn't regenerated, draw `T_UI_Title` over the sign area (about `(420, 20, 760, 240)` at 1600×900), or ask Claude for a corrected crop.
 - The editor flickers black on DX12 (NVIDIA). Launch Unity with `-force-d3d11`, or set Player > Windows Graphics APIs to D3D11 first.
 - A duplicate windowless Unity instance was seen running on this project. Close it if it's still there.
+
+## Round 18 — Done by Claude (2026-11-16, code with the user's permission)
+
+Four small fixes the user asked for. 36/36 EditMode tests pass; not yet looked at in a running game.
+
+- `BoardView.Sync`: roads are spawned at `localScale.x = 0.74` (0.66 → 0.49 long on a 1.0 edge) so their ends stop short of the settlement or city on the corner. The road FBX is unchanged.
+- `M_Player_White.mat` and `PieceSets.Colours[3]`: white is now a light grey (0.85, 0.85, 0.84). The lobby render `T_UI_Piece_White` was not re-rendered.
+- `OnlineGameFeedback.FlyTime` 0.6 → 0.8 (resource cards flying to players).
+- `GameSettings.ShowPhaseHelp` (PlayerPrefs `set.phasehelp`, default on; Settings → Interface → "Turn help panel"). When off, `OnlineGame.OnGUI` skips `DrawPhasePanel`, which also hides the `Banner()` line inside it.
+
+### Round 18b — victory point cards must be played (rules change, asked for by the user by name)
+
+- `PlayerState.VictoryCardsPlayed` (new, public). `PublicVictoryPoints` adds it; `VictoryPoints` is now the same as `PublicVictoryPoints`. A victory point card in hand is worth nothing and stays hidden (`ForViewer` already strips other players' development cards).
+- `Engine.PlayDevelopment`: a victory point card can be played in Roll or Main on your turn (not in special building). It ignores the one-card-per-window limit and the bought-this-window wait, then runs `CheckWin`.
+- `TestBot.Development`: bots play a victory point card as soon as they hold one.
+- `DevCards.cs`: the Victory Point card has a Play button and new text. `OnlineGameShow.PlayedEffect`: "+1 victory point".
+- `EconomyTests`: `NewlyBoughtVictoryPointWinsButSpecialBuildingMustWait` became `VictoryPointCountsOnlyWhenPlayedAndNotDuringSpecialBuilding`; the hidden-hand test expects 0 points for a held card.

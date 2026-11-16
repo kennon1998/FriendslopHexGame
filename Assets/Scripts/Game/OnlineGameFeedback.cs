@@ -30,7 +30,7 @@ namespace FriendslopHexGame.Game
             public Color Colour;
         }
 
-        const float PopTime = 0.3f, HoldTime = 0.3f, FlyTime = 0.6f, CardGap = 0.13f, HexGap = 0.2f;
+        const float PopTime = 0.3f, HoldTime = 0.3f, FlyTime = 0.8f, CardGap = 0.13f, HexGap = 0.2f;
         const float BannerTime = 3.4f, FloaterTime = 0.9f, RowFlashTime = 0.5f, PopScale = 0.62f, CardWidth = 122, CardHeight = 176;
         static readonly Color Gold = new Color(1f, 0.80f, 0.22f), Blocked = new Color(0.86f, 0.20f, 0.14f);
 
@@ -109,7 +109,9 @@ namespace FriendslopHexGame.Game
 
                 float start = Time.time + (rolled ? dice.Duration + 0.15f : 0f);   // wait for the dice to come to rest
                 if (rolled) RollFeedback(s, start, owed, myOwed);
-                // Whatever else I gained (setup, trades, steals, development cards) comes from the bank.
+                // A stolen card travels with the steal reveal, not from the bank.
+                ClaimStolenCard(mine, myOwed);
+                // Whatever else I gained (setup, trades, development cards) comes from the bank.
                 float at = start + (rolled ? 0.5f : 0f);
                 for (int r = 0; r < myOwed.Length; r++)
                     for (int k = 0; k < myOwed[r]; k++, at += CardGap) Fly(r, mySeat, Vector3.zero, true, at);

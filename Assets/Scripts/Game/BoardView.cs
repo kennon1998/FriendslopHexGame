@@ -197,6 +197,8 @@ namespace FriendslopHexGame.Game
                 if (owner < 0 || roads.ContainsKey(e)) continue;
                 var edge = topo.Edges[e];
                 roads[e] = Spawn(PieceSets.Model(s.Players[owner].PieceSet, "Road"), Pos(edge.MidX, edge.MidZ, LaneFloor), AlongX(edge.DirX, edge.DirZ), piecesRoot);
+                // The 0.66 model on a 1.0 edge ran into the settlement or city at either end; 0.49 clears both.
+                roads[e].transform.localScale = new Vector3(0.74f, 1, 1);
             }
             var hex = topo.Hexes[s.Robber];
             robber.transform.position = Pos(hex.X, hex.Z, s.HexToken[s.Robber] > 0 ? TokenFace : PlateTop);

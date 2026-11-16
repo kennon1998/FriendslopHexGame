@@ -111,7 +111,7 @@ namespace FriendslopHexGame.Tests
         }
 
         [Test]
-        public void NewlyBoughtVictoryPointWinsButSpecialBuildingMustWait()
+        public void VictoryPointCountsOnlyWhenPlayedAndNotDuringSpecialBuilding()
         {
             foreach (bool special in new[] { false, true })
             {
@@ -120,9 +120,13 @@ namespace FriendslopHexGame.Tests
                 int seat = s.Current; s.Players[seat].Settlements = 9;
                 s.DevelopmentDeck[0] = DevelopmentKind.VictoryPoint;
                 foreach (int r in new[] { 2, 3, 4 }) Grant(s, seat, r, 1);
-                Assert.IsNull(new Engine(s, 1).Apply(seat, GameAction.Of(ActionType.BuyDevelopment), null));
-                Assert.AreEqual(special ? Phase.Main : Phase.GameOver, s.Phase);
-                Assert.AreEqual(10, s.Players[seat].VictoryPoints); Assert.AreEqual(9, s.Players[seat].PublicVictoryPoints);
+                var e = new Engine(s, 1);
+                Assert.IsNull(e.Apply(seat, GameAction.Of(ActionType.BuyDevelopment), null));
+                Assert.AreEqual(Phase.Main, s.Phase); Assert.AreEqual(9, s.Players[seat].VictoryPoints);
+                var play = e.Apply(seat, GameAction.Of(ActionType.PlayDevelopment, 0), null);
+                if (special) { Assert.IsNotNull(play); continue; }
+                Assert.IsNull(play); Assert.AreEqual(Phase.GameOver, s.Phase);
+                Assert.AreEqual(10, s.Players[seat].PublicVictoryPoints); Assert.AreEqual(0, s.Players[seat].Development.Count);
             }
         }
 
@@ -243,7 +247,7 @@ namespace FriendslopHexGame.Tests
             Assert.AreEqual(2, view.Players[0].Cards[0]); Assert.AreEqual(1, view.Players[0].Development.Count);
             Assert.AreEqual(3, view.Players[1].CardCount); Assert.AreEqual(0, view.Players[1].Cards.Sum());
             Assert.AreEqual(0, view.Players[1].Development.Count); Assert.AreEqual(0, view.Players[1].VictoryPoints);
-            Assert.AreEqual(3, s.Players[1].Cards[1]); Assert.AreEqual(1, s.Players[1].VictoryPoints);
+            Assert.AreEqual(3, s.Players[1].Cards[1]); Assert.AreEqual(0, s.Players[1].VictoryPoints);
             Assert.AreEqual(25, s.DevelopmentDeck.Count);
         }
 

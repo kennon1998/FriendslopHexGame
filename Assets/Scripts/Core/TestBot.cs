@@ -41,8 +41,11 @@ namespace FriendslopHexGame.Core
 
         static GameAction Development(GameState s)
         {
-            if (s.IsSpecialBuild || s.DevelopmentPlayed) return null;
+            if (s.IsSpecialBuild) return null;
             var p = s.Players[s.Current];
+            int point = p.Development.FindIndex(c => c.Kind == DevelopmentKind.VictoryPoint);
+            if (point >= 0) return GameAction.Of(ActionType.PlayDevelopment, point);   // points only count once played
+            if (s.DevelopmentPlayed) return null;
             for (int i = 0; i < p.Development.Count; i++)
             {
                 var card = p.Development[i];

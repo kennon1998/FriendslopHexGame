@@ -84,7 +84,7 @@ namespace FriendslopHexGame.Game
         public static readonly Color[] Colours =
         {
             new Color(0.92f, 0.09f, 0.07f), new Color(0.08f, 0.33f, 0.95f), new Color(1.00f, 0.85f, 0.04f),
-            new Color(0.97f, 0.97f, 0.95f), new Color(1.00f, 0.46f, 0.04f), new Color(0.10f, 0.72f, 0.26f),
+            new Color(0.85f, 0.85f, 0.84f), new Color(1.00f, 0.46f, 0.04f), new Color(0.10f, 0.72f, 0.26f),
         };
 
         public static int Count => Names.Length;

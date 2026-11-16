@@ -27,9 +27,11 @@ namespace FriendslopHexGame.Core
 
         public List<DevelopmentCard> Development = new List<DevelopmentCard>();
         public int KnightsPlayed;
+        /// <summary>Victory point cards this player has played face up. Cards still in hand are worth nothing.</summary>
+        public int VictoryCardsPlayed;
         public bool LargestArmy;
-        public int PublicVictoryPoints => Settlements + 2 * Cities + (LongestRoad ? 2 : 0) + (LargestArmy ? 2 : 0);
-        public int VictoryPoints => PublicVictoryPoints + Development.FindAll(c => c.Kind == DevelopmentKind.VictoryPoint).Count;
+        public int PublicVictoryPoints => Settlements + 2 * Cities + (LongestRoad ? 2 : 0) + (LargestArmy ? 2 : 0) + VictoryCardsPlayed;
+        public int VictoryPoints => PublicVictoryPoints;
 
         public int CardCount
         {
