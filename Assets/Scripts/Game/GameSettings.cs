@@ -23,12 +23,13 @@ namespace FriendslopHexGame.Game
         const string InvertYKey = "set.invert";
         const string ShowHarborTipsKey = "set.harbortips";
         const string TopDownViewKey = "set.topdown";
+        const string ReduceMotionKey = "set.reducemotion";
 
         public static int Quality, DisplayMode, ResolutionIndex, FrameCap;
         public static bool VSync;
         public static float MasterVolume, MusicVolume, EffectsVolume;
         public static float OrbitSensitivity, ZoomSpeed;
-        public static bool InvertY, ShowHarborTips, TopDownView;
+        public static bool InvertY, ShowHarborTips, TopDownView, ReduceMotion;
 
         static readonly int[] FrameCaps = { 30, 60, 120, 144, 0 };
         static readonly string[] DisplayModes = { "Fullscreen", "Borderless", "Windowed" };
@@ -58,6 +59,7 @@ namespace FriendslopHexGame.Game
             ZoomSpeed = PlayerPrefs.GetFloat(ZoomSpeedKey, 1f);
             InvertY = PlayerPrefs.GetInt(InvertYKey, 0) == 1;
             ShowHarborTips = PlayerPrefs.GetInt(ShowHarborTipsKey, 1) == 1;
+            ReduceMotion = PlayerPrefs.GetInt(ReduceMotionKey, 0) == 1;
             TopDownView = true; // Gameplay is always overhead; ignore legacy saved camera choices.
         }
 
@@ -75,6 +77,7 @@ namespace FriendslopHexGame.Game
             PlayerPrefs.SetFloat(ZoomSpeedKey, ZoomSpeed);
             PlayerPrefs.SetInt(InvertYKey, InvertY ? 1 : 0);
             PlayerPrefs.SetInt(ShowHarborTipsKey, ShowHarborTips ? 1 : 0);
+            PlayerPrefs.SetInt(ReduceMotionKey, ReduceMotion ? 1 : 0);
             PlayerPrefs.SetInt(TopDownViewKey, TopDownView ? 1 : 0);
             PlayerPrefs.Save();
         }
@@ -97,7 +100,7 @@ namespace FriendslopHexGame.Game
 
         public static void ResetDefaults()
         {
-            foreach (var key in new[] { QualityKey, DisplayModeKey, ResolutionKey, VSyncKey, FrameCapKey, MasterVolumeKey, MusicVolumeKey, EffectsVolumeKey, OrbitSensitivityKey, ZoomSpeedKey, InvertYKey, ShowHarborTipsKey, TopDownViewKey })
+            foreach (var key in new[] { QualityKey, DisplayModeKey, ResolutionKey, VSyncKey, FrameCapKey, MasterVolumeKey, MusicVolumeKey, EffectsVolumeKey, OrbitSensitivityKey, ZoomSpeedKey, InvertYKey, ShowHarborTipsKey, TopDownViewKey, ReduceMotionKey })
                 PlayerPrefs.DeleteKey(key);
             Load();
             Apply();
@@ -105,7 +108,7 @@ namespace FriendslopHexGame.Game
 
         // ---- the settings screen (used by the in-game Esc menu and the main menu) ----
 
-        public enum Tab { Graphics, Audio, Controls }
+        public enum Tab { Graphics, Audio, Controls, Interface }
         public static Tab CurrentTab;
 
         /// <summary>Draws the settings panel inside <paramref name="area"/>; returns true when Back is pressed.</summary>
@@ -114,11 +117,11 @@ namespace FriendslopHexGame.Game
             MenuBox(area);
             var title = new GUIStyle(Title) { fontSize = 30 };
             GUI.Label(new Rect(area.x, area.y + 14, area.width, 40), "Settings", title);
-            float tw = (area.width - 60) / 3;
-            for (int i = 0; i < 3; i++)
+            float tw = (area.width - 70) / 4;
+            for (int i = 0; i < 4; i++)
             {
                 var t = (Tab)i;
-                if (GUI.Toggle(new Rect(area.x + 20 + i * (tw + 10), area.y + 62, tw, 42), CurrentTab == t, t.ToString(), MenuButton)) CurrentTab = t;
+                if (Btn(new Rect(area.x + 20 + i * (tw + 10), area.y + 62, tw, 42), t.ToString(), true, ButtonKind.Secondary, CurrentTab == t)) CurrentTab = t;
             }
             float y = area.y + 122;
             bool changed = false;
@@ -142,7 +145,7 @@ namespace FriendslopHexGame.Game
                     changed |= Slider(ref row, "Master volume", ref MasterVolume);
                     changed |= Slider(ref row, "Music", ref MusicVolume);
                     changed |= Slider(ref row, "Effects", ref EffectsVolume);
-                    Note(ref row, "Music and effects take effect as sounds are added to the game.");
+                    Note(ref row, "Effects covers the dice, cards and interface sounds.");
                     break;
                 case Tab.Controls:
                     Note(ref row, "Camera view: top-down");
@@ -152,14 +155,19 @@ namespace FriendslopHexGame.Game
                     changed |= Toggle(ref row, "Harbor hover info", ref ShowHarborTips);
                     Note(ref row, "Right-drag / Q/E rotate · Scroll zoom · Space restore view · Esc menu. Top-down keeps the camera overhead.");
                     break;
+                case Tab.Interface:
+                    changed |= Toggle(ref row, "Reduce motion", ref ReduceMotion);
+                    Note(ref row, "Turns off button, panel and banner scaling. Fades and sounds stay.");
+                    Note(ref row, "Text and panels follow one theme (UITheme). Interface sounds use the Effects volume.");
+                    break;
             }
             if (changed) { Apply(); Save(); }
             float by = area.yMax - 64;
-            if (GUI.Button(new Rect(area.x + 30, by, 200, 46), "Reset defaults", MenuButton)) ResetDefaults();
-            return GUI.Button(new Rect(area.xMax - 230, by, 200, 46), "Back", MenuButton);
+            if (Btn(new Rect(area.x + 30, by, 200, 46), "Reset defaults")) ResetDefaults();
+            return Btn(new Rect(area.xMax - 230, by, 200, 46), "Back");
         }
 
-        static GUIStyle RowLabel => new GUIStyle(Label) { fontSize = 19, alignment = TextAnchor.MiddleLeft };
+        static GUIStyle RowLabel => new GUIStyle(Label) { fontSize = UITheme.Caption, alignment = TextAnchor.MiddleLeft };
 
         static bool Choice(ref Rect row, string label, ref int index, string[] options)
         {
@@ -167,11 +175,11 @@ namespace FriendslopHexGame.Game
             var box = new Rect(row.x + row.width * 0.42f, row.y, row.width * 0.58f, row.height);
             Box(box, new Color(0.10f, 0.08f, 0.07f, 0.85f));
             index = Mathf.Clamp(index, 0, options.Length - 1);
-            GUI.Label(new Rect(box.x + 40, box.y, box.width - 80, box.height), options[index], new GUIStyle(Label) { fontSize = 18, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip });
+            GUI.Label(new Rect(box.x + 40, box.y, box.width - 80, box.height), options[index], new GUIStyle(Label) { fontSize = UITheme.Caption, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip });
             int before = index;
-            var arrow = new GUIStyle(Label) { fontSize = 20, alignment = TextAnchor.MiddleCenter };
-            if (GUI.Button(new Rect(box.x, box.y, 40, box.height), "◀", arrow)) index = (index + options.Length - 1) % options.Length;
-            if (GUI.Button(new Rect(box.xMax - 40, box.y, 40, box.height), "▶", arrow)) index = (index + 1) % options.Length;
+            var arrow = new GUIStyle(Label) { fontSize = UITheme.Caption, alignment = TextAnchor.MiddleCenter };
+            if (Btn(new Rect(box.x, box.y, 40, box.height), "<")) index = (index + options.Length - 1) % options.Length;
+            if (Btn(new Rect(box.xMax - 40, box.y, 40, box.height), ">")) index = (index + 1) % options.Length;
             row.y += row.height + 10;
             return index != before;
         }
@@ -179,7 +187,7 @@ namespace FriendslopHexGame.Game
         static bool Toggle(ref Rect row, string label, ref bool value)
         {
             GUI.Label(new Rect(row.x, row.y, row.width * 0.42f, row.height), label, RowLabel);
-            bool next = GUI.Toggle(new Rect(row.x + row.width * 0.42f, row.y, 150, row.height), value, value ? "On" : "Off", MenuButton);
+            bool next = Btn(new Rect(row.x + row.width * 0.42f, row.y, 150, row.height), value ? "On" : "Off", true, ButtonKind.Secondary, value) ? !value : value;
             row.y += row.height + 10;
             if (next == value) return false;
             value = next;
@@ -190,16 +198,16 @@ namespace FriendslopHexGame.Game
         {
             GUI.Label(new Rect(row.x, row.y, row.width * 0.42f, row.height), label, RowLabel);
             float before = value;
-            value = GUI.HorizontalSlider(new Rect(row.x + row.width * 0.42f, row.y + row.height / 2 - 6, row.width * 0.44f, 20), value, min, max);
+            value = Ui.Slider(new Rect(row.x + row.width * 0.42f, row.y + row.height / 2 - 6, row.width * 0.44f, 20), value, min, max);
             string shown = max <= 1 ? $"{Mathf.RoundToInt(value * 100)}%" : $"{value:0.00}×";
-            GUI.Label(new Rect(row.xMax - row.width * 0.12f, row.y, row.width * 0.12f, row.height), shown, new GUIStyle(Label) { fontSize = 17, alignment = TextAnchor.MiddleRight });
+            GUI.Label(new Rect(row.xMax - row.width * 0.12f, row.y, row.width * 0.12f, row.height), shown, new GUIStyle(Label) { fontSize = UITheme.Caption, alignment = TextAnchor.MiddleRight });
             row.y += row.height + 10;
             return !Mathf.Approximately(before, value);
         }
 
         static void Note(ref Rect row, string text)
         {
-            GUI.Label(new Rect(row.x, row.y, row.width, 50), text, new GUIStyle(Label) { fontSize = 15, wordWrap = true, normal = { textColor = new Color(0.82f, 0.78f, 0.7f) } });
+            GUI.Label(new Rect(row.x, row.y, row.width, 50), text, new GUIStyle(Label) { fontSize = UITheme.Caption, wordWrap = true, normal = { textColor = new Color(0.82f, 0.78f, 0.7f) } });
             row.y += 54;
         }
     }

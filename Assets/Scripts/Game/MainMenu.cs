@@ -233,14 +233,14 @@ namespace FriendslopHexGame.Game
 
         void MainPage()
         {
-            if (GUILayout.Button("Play", MenuButton, GUILayout.Height(64))) { page = Page.Play; error = null; }
+            if (LayoutBtn("Play", 64, ButtonKind.Primary)) { page = Page.Play; error = null; }
             GUILayout.Space(18);
-            if (GUILayout.Button("Test", MenuButton, GUILayout.Height(64))) { page = Page.Test; error = null; }
+            if (LayoutBtn("Test", 64)) { page = Page.Test; error = null; }
             GUILayout.Space(18);
-            if (GUILayout.Button("Settings", MenuButton, GUILayout.Height(64))) { page = Page.Settings; error = null; }
+            if (LayoutBtn("Settings", 64)) { page = Page.Settings; error = null; }
             GUILayout.Space(18);
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Quit", MenuButton, GUILayout.Height(48))) Application.Quit();
+            if (LayoutBtn("Quit", 48)) Application.Quit();
         }
 
         void TestPage()
@@ -250,13 +250,15 @@ namespace FriendslopHexGame.Game
             playerName = GUILayout.TextField(playerName, 16, Field, GUILayout.Height(40));
             GUILayout.Space(16);
             GUILayout.Label("Players (you + bots)", Label);
-            testPlayers = 3 + GUILayout.SelectionGrid(testPlayers - 3, new[] { "3", "4", "5", "6" }, 4, MenuButton, GUILayout.Height(44));
+            var pick = GUILayoutUtility.GetRect(GUIContent.none, GUIStyle.none, GUILayout.Height(50), GUILayout.ExpandWidth(true));
+            for (int n = 3; n <= 6; n++)
+                if (Btn(new Rect(pick.x + (n - 3) * (pick.width + 8) / 4, pick.y, (pick.width + 8) / 4 - 8, 46), n.ToString(), true, ButtonKind.Secondary, testPlayers == n)) testPlayers = n;
             GUILayout.Space(12);
             GUILayout.Label(testPlayers > 4 ? "Extended board" : "Standard board", Label);
             GUILayout.Label("Offline practice. Bots act every 0.45 seconds. Normal game rules and resources.", Label);
             GUILayout.Space(16);
-            if (GUILayout.Button("Start test", MenuButton, GUILayout.Height(52))) StartTest();
-            if (GUILayout.Button("Back", MenuButton, GUILayout.Height(40))) page = Page.Main;
+            if (LayoutBtn("Start test", 52, ButtonKind.Primary)) StartTest();
+            if (LayoutBtn("Back", 40)) page = Page.Main;
         }
 
         void PlayPage()
@@ -267,11 +269,11 @@ namespace FriendslopHexGame.Game
             GUILayout.Label("Your name", Label);
             playerName = GUILayout.TextField(playerName, 16, Field, GUILayout.Height(40));
             GUILayout.Space(16);
-            if (GUILayout.Button("Host a game", MenuButton, GUILayout.Height(52))) Host();
+            if (LayoutBtn("Host a game", 52, ButtonKind.Primary)) Host();
             GUILayout.Space(12);
-            if (GUILayout.Button("Join game", MenuButton, GUILayout.Height(52))) { page = Page.Join; error = null; }
+            if (LayoutBtn("Join game", 52)) { page = Page.Join; error = null; }
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Back", MenuButton, GUILayout.Height(40))) { page = Page.Main; error = null; }
+            if (LayoutBtn("Back", 40)) { page = Page.Main; error = null; }
             GUI.enabled = true;
         }
 
@@ -285,9 +287,9 @@ namespace FriendslopHexGame.Game
             GUILayout.Label("Join code", Label);
             joinCode = GUILayout.TextField(joinCode, 12, Field, GUILayout.Height(48)).ToUpperInvariant();
             GUILayout.Space(12);
-            if (GUILayout.Button("Join host lobby", MenuButton, GUILayout.Height(52))) Join();
+            if (LayoutBtn("Join host lobby", 52, ButtonKind.Primary)) Join();
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Back", MenuButton, GUILayout.Height(40))) { page = Page.Play; error = null; }
+            if (LayoutBtn("Back", 40)) { page = Page.Play; error = null; }
             GUI.enabled = true;
         }
 
@@ -305,7 +307,7 @@ namespace FriendslopHexGame.Game
             GUI.Label(new Rect(top.x + 28, top.y, 300, top.height), "GAME LOBBY", new GUIStyle(Title) { fontSize = 28, alignment = TextAnchor.MiddleLeft });
             GUI.Label(new Rect(top.x + 300, top.y, top.width - 520, top.height), $"Join code  <b>{net.JoinCode}</b>",
                 new GUIStyle(Label) { richText = true, fontSize = 24, alignment = TextAnchor.MiddleCenter });
-            if (GUI.Button(new Rect(top.xMax - 196, top.y + 10, 172, 44), "Copy code", MenuButton)) GUIUtility.systemCopyBuffer = net.JoinCode;
+            if (Btn(new Rect(top.xMax - 196, top.y + 10, 172, 44), "Copy code")) GUIUtility.systemCopyBuffer = net.JoinCode;
 
             float rightWidth = Mathf.Clamp(w * 0.25f, 300, 380);
             float left = 24, areaWidth = w - 48 - rightWidth - 16;
@@ -322,7 +324,7 @@ namespace FriendslopHexGame.Game
             // Name chips, one per seat
             const float chipHeight = 40, chipGap = 8;
             float chipWidth = (areaWidth - chipGap * (capacity - 1)) / capacity;
-            var chip = new GUIStyle(Label) { fontSize = 16, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, wordWrap = false };
+            var chip = new GUIStyle(Label) { fontSize = UITheme.Caption, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, wordWrap = false };
             for (int seat = 0; seat < capacity; seat++)
             {
                 var r = new Rect(left + seat * (chipWidth + chipGap), chipTop, chipWidth, chipHeight);
@@ -389,7 +391,7 @@ namespace FriendslopHexGame.Game
             // Bottom bar
             var bar = new Rect(24, 604, w - 48, 80);
             MenuBox(bar);
-            if (GUI.Button(new Rect(bar.x + 22, bar.y + 14, 160, 52), "Leave", MenuButton)) { BackToMain(null); return; }
+            if (Btn(new Rect(bar.x + 22, bar.y + 14, 160, 52), "Leave")) { BackToMain(null); return; }
             int minimumPlayers = net.MinimumPlayers;
             string info = count < minimumPlayers ? $"Waiting for {minimumPlayers - count} more player(s). Share the code or add bots."
                 : net.IsHost ? "Everyone's here. Start when ready." : "Waiting for the host to start...";
@@ -397,9 +399,9 @@ namespace FriendslopHexGame.Game
             if (net.IsHost)
             {
                 GUI.enabled = net.CanAddBot;
-                if (GUI.Button(new Rect(bar.xMax - 430, bar.y + 14, 180, 52), "Add bot", MenuButton)) net.AddBot();
+                if (Btn(new Rect(bar.xMax - 430, bar.y + 14, 180, 52), "Add bot")) net.AddBot();
                 GUI.enabled = net.CanStart;
-                if (GUI.Button(new Rect(bar.xMax - 236, bar.y + 14, 212, 52), "Start game", MenuButton)) net.StartGame();
+                if (Btn(new Rect(bar.xMax - 236, bar.y + 14, 212, 52), "Start game", true, ButtonKind.Primary)) net.StartGame();
                 GUI.enabled = true;
             }
 
@@ -414,15 +416,15 @@ namespace FriendslopHexGame.Game
             step = 0;
             var row = new Rect(panel.x + 20, y, panel.width - 40, 38);
             y += 44;
-            GUI.Label(new Rect(row.x, row.y, row.width * 0.38f, row.height), label, new GUIStyle(Label) { fontSize = 17, alignment = TextAnchor.MiddleLeft });
+            GUI.Label(new Rect(row.x, row.y, row.width * 0.38f, row.height), label, new GUIStyle(Label) { fontSize = UITheme.Caption, alignment = TextAnchor.MiddleLeft });
             var valueBox = new Rect(row.x + row.width * 0.38f, row.y, row.width * 0.62f, row.height);
             Box(valueBox, new Color(0.10f, 0.08f, 0.07f, 0.85f));
-            var arrow = new GUIStyle(Label) { fontSize = 18, alignment = TextAnchor.MiddleCenter };
+            var arrow = new GUIStyle(Label) { fontSize = UITheme.Caption, alignment = TextAnchor.MiddleCenter };
             GUI.Label(new Rect(valueBox.x + 28, valueBox.y, valueBox.width - 56, valueBox.height), value,
-                new GUIStyle(Label) { fontSize = 16, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, wordWrap = false });
+                new GUIStyle(Label) { fontSize = UITheme.Caption, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, wordWrap = false });
             if (!editable) return false;
-            if (GUI.Button(new Rect(valueBox.x, valueBox.y, 28, valueBox.height), "◀", arrow)) step = -1;
-            if (GUI.Button(new Rect(valueBox.xMax - 28, valueBox.y, 28, valueBox.height), "▶", arrow)) step = 1;
+            if (Btn(new Rect(valueBox.x, valueBox.y, 28, valueBox.height), "<")) step = -1;
+            if (Btn(new Rect(valueBox.xMax - 28, valueBox.y, 28, valueBox.height), ">")) step = 1;
             return step != 0;
         }
 
@@ -432,14 +434,14 @@ namespace FriendslopHexGame.Game
             var portrait = new Rect(card.x, card.y, cell, cell * 0.78f);
             var ready = new Rect(card.x, portrait.yMax + cell * 0.06f, cell, cell * 0.52f);
             bool narrow = cell < 170;
-            var name = new GUIStyle(Label) { fontSize = narrow ? 16 : 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = false, clipping = TextClipping.Clip };
-            var cardButton = new GUIStyle(MenuButton) { fontSize = narrow ? 15 : 18 };
+            var name = new GUIStyle(Label) { fontSize = UITheme.Caption, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = false, clipping = TextClipping.Clip };
+            var cardButton = new GUIStyle(MenuButton) { fontSize = UITheme.Caption };
 
             if (player == null)
             {
                 Frame(portrait, OpenGrey, 3);
                 GUI.Label(new Rect(portrait.x, portrait.y + 6, portrait.width, 28), "Open seat", name);
-                GUI.Label(new Rect(portrait.x, portrait.y, portrait.width, portrait.height), "Waiting for\na player", new GUIStyle(Label) { fontSize = 14, alignment = TextAnchor.MiddleCenter });
+                GUI.Label(new Rect(portrait.x, portrait.y, portrait.width, portrait.height), "Waiting for\na player", new GUIStyle(Label) { fontSize = UITheme.Caption, alignment = TextAnchor.MiddleCenter });
                 Frame(ready, OpenGrey, 2);
                 if (net.IsHost)
                 {
@@ -473,8 +475,8 @@ namespace FriendslopHexGame.Game
             var check = new GUIStyle(Label) { fontSize = Mathf.RoundToInt(cell * 0.22f), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, normal = { textColor = green } };
             GUI.Label(new Rect(ready.x, ready.y + 2, ready.width, ready.height * 0.55f), "✓", check);
             GUI.Label(new Rect(ready.x, ready.y + ready.height * 0.52f, removable ? ready.width - 36 : ready.width, ready.height * 0.42f), role,
-                new GUIStyle(Label) { fontSize = narrow ? 15 : 18, alignment = TextAnchor.MiddleCenter, normal = { textColor = green } });
-            if (removable && GUI.Button(new Rect(ready.xMax - 34, ready.yMax - 34, 30, 30), "✕", new GUIStyle(cardButton) { fontSize = 14 }))
+                new GUIStyle(Label) { fontSize = UITheme.Caption, alignment = TextAnchor.MiddleCenter, normal = { textColor = green } });
+            if (removable && GUI.Button(new Rect(ready.xMax - 34, ready.yMax - 34, 30, 30), "✕", new GUIStyle(cardButton) { fontSize = UITheme.Caption }))
                 net.RemoveBot(player.ClientId);
         }
 

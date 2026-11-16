@@ -159,6 +159,18 @@ Tested: 12/12 EditMode. Live: robber drag driven by Input System mouse events (p
 - If a tile mesh changes, re-bake its `.bytes` (Blender script: largest island = ground; other islands more than 0.012 above it = obstacles, padded by 0.03; plus a 0.04 rim margin).
 - Checked in Play mode (test game, standard board): all five tile types animate, with no console errors or warnings from the new code. EditMode tests: 36/36. The extended board uses the same tiles but wasn't viewed.
 
+### Round 16 (2026-11-15): UI overhaul, first pass of the user's UI guide (done by Claude with the user's permission)
+- The UI stays IMGUI. All screens now build through two files:
+  - `UITheme.cs` (new): colours, type scale (Caption 22 / Body 24 / Label 27 / HudNumber 40 / H1 54 / Display 100 at the 900-high reference, i.e. the guide's 1080 values × 0.833), radii, motion timings, the two fonts and `ReduceMotion`.
+  - `Ui.cs` (rewritten kit): `PanelBox` (the one chunky rounded panel), `Round`, `InsetBox`, `Chip`, `Text` / `Outlined` / `FitSize`, `Btn(rect, text, enabled, ButtonKind, selected)` and `LayoutBtn` (hover grow, press sink, sounds, gold frame + check when selected), `Slider`, `BeginPop`/`EndPop` (popup scale-in), `Number` (punch + green/red flash on change), `Announce` / `DrawAnnouncer` (big centre banner), and `UiSound` (generated hover, press, confirm, cancel, open, stinger; volume = Effects).
+  - **Rule for new UI: use `Ui` + `UITheme` only. No raw `new Color(...)` or literal font sizes in screen code, and no text under `UITheme.Caption`** (a few compact labels still use 18–20; see below).
+- Fonts (OFL, licences beside them): `Assets/Resources/Fonts/TitanOne-Regular.ttf` (display) and `Lato-Bold.ttf` (body).
+- In-game layout (`OnlineGame.cs`, `EconomyUi.cs`, `OnlineGameFeedback.cs`): players are a top strip in turn order (`PlayerCard(seat)` is the single source for its rects; the flying cards and row flash use it). The active card grows, gets a gold frame and a TURN chip. Development / Player trade and the bank (resource chips with letter + count) sit in a left panel under the strip. The phase panel (top right), costs card, hand (bottom left) and action bar (bottom right) stay where the user asked for them earlier.
+- Banners: `OnlineGame.NoteMoments` announces YOUR TURN, ROBBER! (after the dice settle), LONGEST ROAD / LARGEST ARMY changing hands, and the winner.
+- Settings: new Interface tab with "Reduce motion" (`GameSettings.ReduceMotion`, key `set.reducemotion`). All buttons, tabs, toggles and sliders use the kit.
+- Checked in Play mode at a 1046×528 Game view: main menu, settings, test page, in-game HUD, development and player-trade popups, pause menu, a banner. EditMode 36/36. **Not viewed:** the online lobby, bank trade, steal, discard and game-over popups, banners firing during real play, and the sounds (not listened to).
+- Not done from the guide: gamepad navigation and device glyphs, text/HUD scale sliders, a high-contrast mode, uGUI/TextMeshPro, and the camera comfort settings. Some compact labels are still 18–20 (player-strip "road N" and "cards", bank chips, phase explanation).
+
 ## Unchanged (no code impact)
 - Placement heights: `PlateTop 0.226`, `TokenFace 0.343`, `PadTop 0.215`, `LaneFloor 0.151`. All pivots are bottom-centre.
 - Roads are still about 0.66 long and at most 0.31 wide, which fits the lane.

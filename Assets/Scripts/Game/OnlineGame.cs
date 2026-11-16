@@ -121,11 +121,47 @@ namespace FriendslopHexGame.Game
             state = s;
             board.Sync(s);
             NoteGains(s, rolled);
+            NoteMoments(s, rolled);
             if (!MyTurn) tool = Tool.None;
             shownTargets = null;
         }
 
         bool MyTurn => state != null && state.Current == mySeat && state.Phase != Phase.GameOver;
+
+        // What the last shown state looked like, to announce the big moments once each.
+        int seenCurrent = -1, seenTurn = -1, seenRoadHolder = -1, seenArmyHolder = -1;
+        bool seenOver, seenAny;
+
+        /// <summary>Queues centre banners for the moments worth stopping for: your turn, a 7, an award changing hands, the win.</summary>
+        void NoteMoments(GameState s, bool rolled)
+        {
+            int roadHolder = s.Players.FindIndex(p => p.LongestRoad), armyHolder = s.Players.FindIndex(p => p.LargestArmy);
+            bool over = s.Phase == Phase.GameOver;
+            if (seenAny)
+            {
+                // Banners for a roll wait for the dice to come to rest.
+                float wait = rolled && dice != null ? dice.Duration + 0.3f : 0f;
+                if (over && !seenOver)
+                {
+                    ClearAnnouncements();
+                    Announce(s.Players[s.Winner].Name.ToUpperInvariant() + " WINS!", UITheme.Gold, s.Players[s.Winner].VictoryPoints + " victory points");
+                }
+                else if (!over)
+                {
+                    if (rolled && s.DiceTotal == 7) Announce("ROBBER!", UITheme.Negative, "A 7 was rolled", wait);
+                    if (roadHolder >= 0 && roadHolder != seenRoadHolder) Announce("LONGEST ROAD", UITheme.Gold, s.Players[roadHolder].Name + " takes it  (+2 VP)", wait);
+                    if (armyHolder >= 0 && armyHolder != seenArmyHolder) Announce("LARGEST ARMY", UITheme.Gold, s.Players[armyHolder].Name + " takes it  (+2 VP)", wait);
+                    if (s.Current == mySeat && (seenCurrent != mySeat || seenTurn != s.Turn) && (s.Phase == Phase.Roll || s.Phase == Phase.SetupSettlement))
+                        Announce("YOUR TURN", UITheme.Accent, s.Phase == Phase.Roll ? "Roll the dice" : "Place a settlement");
+                }
+            }
+            seenAny = true;
+            seenCurrent = s.Current;
+            seenTurn = s.Turn;
+            seenRoadHolder = roadHolder;
+            seenArmyHolder = armyHolder;
+            seenOver = over;
+        }
 
         // ---- actions ----
 
@@ -406,7 +442,7 @@ namespace FriendslopHexGame.Game
         Rect Hud(Rect r)
         {
             hudRects.Add(r);
-            Box(r, Panel);
+            PanelBox(r);
             return r;
         }
 
@@ -415,14 +451,14 @@ namespace FriendslopHexGame.Game
             if (state == null)
             {
                 BeginScaled();
-                GUI.Label(new Rect(40, 40, 600, 40), "Waiting for the board from the host...", Label);
+                Text(new Rect(40, 40, 800, 50), "Waiting for the board from the host...", UITheme.Label, UITheme.Text, TextAnchor.MiddleLeft, true);
                 return;
             }
-            float w = BeginScaled();
+            float w = guiWidth = BeginScaled();
             GUI.enabled = !paused;
             if (Event.current.type == EventType.Layout) hudRects.Clear();
 
-            DrawPlayers();
+            DrawPlayers(w);
             DrawPhasePanel(w);
             DrawCostsCard(w);
             DrawBar(w);
@@ -431,20 +467,23 @@ namespace FriendslopHexGame.Game
                 var testPanel = Hud(new Rect(16, RefHeight - 320, 300, 54));
                 if (Btn(new Rect(testPanel.x + 8, testPanel.y + 8, 284, 38), "Back to menu")) Leave();
             }
-            if (trading) DrawTrade(w);
+            var popPivot = new Vector2(w / 2, 330);
+            if (trading) { BeginPop("bank", new Vector2(w / 2, RefHeight - 330)); DrawTrade(w); EndPop(); }
             DrawEconomy(w);
-            if (MyTurn && state.Phase == Phase.StealCard) DrawSteal(w);
-            if (state.Phase == Phase.Discard && mySeat >= 0 && mySeat < state.DiscardOwed.Length && state.DiscardOwed[mySeat] > 0) DrawDiscard(w);
+            if (MyTurn && state.Phase == Phase.StealCard) { BeginPop("steal", popPivot); DrawSteal(w); EndPop(); }
+            if (state.Phase == Phase.Discard && mySeat >= 0 && mySeat < state.DiscardOwed.Length && state.DiscardOwed[mySeat] > 0) { BeginPop("discard", popPivot); DrawDiscard(w); EndPop(); }
             DrawHarborTip();
             DrawFeedback(w);
 
             if (toast != null && Time.time < toastUntil)
             {
-                var r = new Rect(w / 2 - 300, 80, 600, 44);
-                Box(r, new Color(0.55f, 0.12f, 0.10f, 0.92f));
-                GUI.Label(r, toast, new GUIStyle(Label) { alignment = TextAnchor.MiddleCenter });
+                var r = new Rect(w / 2 - 320, 118, 640, 52);
+                Round(r, Fade(UITheme.Danger, 0.95f), 16);
+                Round(r, UITheme.PanelBorder, 16, 3);
+                Text(r, toast, FitSize(toast, UITheme.Body, 600, false), UITheme.Text, TextAnchor.MiddleCenter);
             }
-            if (problem != null || state.Phase == Phase.GameOver) DrawEnd(w);
+            DrawAnnouncer(w);
+            if (problem != null || state.Phase == Phase.GameOver) { BeginPop("end", new Vector2(w / 2, RefHeight / 2)); DrawEnd(w); EndPop(); }
             GUI.enabled = true;
             if (paused) DrawPause(w);
         }
@@ -458,7 +497,7 @@ namespace FriendslopHexGame.Game
         void DrawPause(float w)
         {
             hudRects.Add(new Rect(0, 0, w, RefHeight));   // swallow clicks behind the menu
-            Box(new Rect(0, 0, w, RefHeight), new Color(0, 0, 0, 0.55f));
+            Box(new Rect(0, 0, w, RefHeight), UITheme.Dim);
             if (pausePage == PausePage.Settings)
             {
                 if (GameSettings.Draw(new Rect(w / 2 - 340, 70, 680, 680))) pausePage = PausePage.Main;
@@ -481,16 +520,17 @@ namespace FriendslopHexGame.Game
                     "Esc — this menu",
                 };
                 for (int i = 0; i < lines.Length; i++)
-                    GUI.Label(new Rect(c.x + 50, c.y + 80 + i * 46, c.width - 100, 40), lines[i], new GUIStyle(Label) { fontSize = 20 });
-                if (GUI.Button(new Rect(c.center.x - 100, c.yMax - 70, 200, 48), "Back", MenuButton)) pausePage = PausePage.Main;
+                    GUI.Label(new Rect(c.x + 50, c.y + 80 + i * 46, c.width - 100, 40), lines[i], new GUIStyle(Label) { fontSize = UITheme.Caption });
+                if (Btn(new Rect(c.center.x - 100, c.yMax - 70, 200, 48), "Back")) pausePage = PausePage.Main;
                 return;
             }
             var m = new Rect(w / 2 - 210, 170, 420, 470);
             MenuBox(m);
             GUI.Label(new Rect(m.x, m.y + 18, m.width, 44), "Paused", new GUIStyle(Title) { fontSize = 34 });
             float y = m.y + 84;
-            bool Item(string label) { var r = new Rect(m.x + 40, y, m.width - 80, 56); y += 68; return GUI.Button(r, label, MenuButton); }
-            if (Item("Resume")) paused = false;
+            bool Item(string label) { var r = new Rect(m.x + 40, y, m.width - 80, 56); y += 68; return Btn(r, label); }
+            if (Btn(new Rect(m.x + 40, y, m.width - 80, 56), "Resume", true, ButtonKind.Primary)) paused = false;
+            y += 68;
             if (Item("Settings")) { pausePage = PausePage.Settings; GameSettings.CurrentTab = GameSettings.Tab.Graphics; }
             if (Item("Controls")) pausePage = PausePage.Controls;
             if (Item(localTest ? "Leave test" : "Leave game")) { paused = false; Leave(); }
@@ -523,21 +563,53 @@ namespace FriendslopHexGame.Game
             }
         }
 
-        void DrawPlayers()
+        float guiWidth = 1600;
+
+        /// <summary>
+        /// Player cards run along the top in turn order (UI guide: an edge strip handles 4 to 6 players and covers
+        /// only the far table edge). The strip stops short of the phase panel on the right.
+        /// </summary>
+        Rect PlayerCard(int seat)
         {
-            var r = Hud(new Rect(16, 16, 380, 20 + 64 * state.Players.Count));
+            int n = Mathf.Max(1, state.Players.Count);
+            float available = guiWidth - UITheme.Margin * 2 - 372;
+            float width = Mathf.Min(250, (available - 10 * (n - 1)) / n);
+            return new Rect(UITheme.Margin + seat * (width + 10), UITheme.Margin, width, 86);
+        }
+
+        void DrawPlayers(float w)
+        {
             for (int i = 0; i < state.Players.Count; i++)
             {
                 var p = state.Players[i];
-                var row = new Rect(r.x + 10, r.y + 10 + 64 * i, r.width - 20, 58);
-                if (i == state.Current) Box(row, new Color(1, 1, 1, 0.12f));
-                Box(new Rect(row.x + 6, row.y + 12, 30, 30), PieceSets.Colours[p.PieceSet]);
+                var card = PlayerCard(i);
+                bool active = i == state.Current && state.Phase != Phase.GameOver;
+                // The active player's card grows and drops, with a gold frame and a turn marker (not colour alone).
+                if (active) card = new Rect(card.x - 3, card.y, card.width + 6, card.height + 12);
+                hudRects.Add(card);
+                PanelBox(card);
+                var colour = PieceSets.Colours[p.PieceSet];
+                Round(new Rect(card.x + 5, card.y + 5, 10, card.height - 10), colour, 5);
+                if (active) Round(card, UITheme.Gold, UITheme.RadiusPanel, 4);
                 bool online = Connected(i);
-                string name = p.Name + (i == mySeat ? " (you)" : "") + (online ? "" : " - offline");
-                GUI.Label(new Rect(row.x + 46, row.y + 2, row.width - 130, 28), name, Label);
-                GUI.Label(new Rect(row.x + 46, row.y + 28, row.width - 130, 28), $"{(i == mySeat || state.Phase == Phase.GameOver ? p.VictoryPoints : p.PublicVictoryPoints)} pts   road {p.RoadLength}{(p.LongestRoad ? "  ★ Longest" : "")}{(p.LargestArmy ? " Army" : "")}", new GUIStyle(Label) { fontSize = 20 });
-                if (i != mySeat) DrawCardBacks(new Rect(row.xMax - 78, row.y + 2, 74, 54), p.CardCount);
-                else GUI.Label(new Rect(row.xMax - 78, row.y, 74, 58), $"{p.CardCount} cards", new GUIStyle(Label) { fontSize = 20, alignment = TextAnchor.MiddleCenter });
+                string name = p.Name + (i == mySeat ? " (you)" : "") + (online ? "" : " (offline)");
+                float nameWidth = card.width - 32;
+                Text(new Rect(card.x + 24, card.y + 6, nameWidth, 30), name, FitSize(name, UITheme.Body, nameWidth, false, 16), online ? UITheme.Text : UITheme.TextMuted, TextAnchor.MiddleLeft);
+                int points = i == mySeat || state.Phase == Phase.GameOver ? p.VictoryPoints : p.PublicVictoryPoints;
+                Number(new Rect(card.x + 22, card.y + 38, 40, 44), "vp" + i, points, UITheme.HudNumber - 6, UITheme.Gold);
+                Text(new Rect(card.x + 62, card.y + 50, 40, 28), "VP", UITheme.Caption, UITheme.TextMuted, TextAnchor.MiddleLeft);
+                float x = card.x + 98;
+                bool wide = card.width >= 215;
+                if (p.LongestRoad) { Chip(new Rect(x, card.y + 50, wide ? 62 : 30, 28), wide ? "ROAD" : "R", UITheme.Gold, UITheme.Ink); x += wide ? 66 : 34; }
+                if (p.LargestArmy) { Chip(new Rect(x, card.y + 50, wide ? 62 : 30, 28), wide ? "ARMY" : "A", UITheme.Gold, UITheme.Ink); x += wide ? 66 : 34; }
+                if (!p.LongestRoad && !p.LargestArmy && wide) Text(new Rect(x, card.y + 50, 80, 28), "road " + p.RoadLength, 18, UITheme.TextMuted, TextAnchor.MiddleLeft);
+                if (i != mySeat) DrawCardBacks(new Rect(card.xMax - 82, card.y + 34, 74, 46), p.CardCount);
+                else
+                {
+                    Number(new Rect(card.xMax - 84, card.y + 40, 34, 40), "cards" + i, p.CardCount, UITheme.Label, UITheme.Text);
+                    Text(new Rect(card.xMax - 50, card.y + 50, 46, 28), "cards", 18, UITheme.TextMuted, TextAnchor.MiddleLeft);
+                }
+                if (active) Chip(new Rect(card.center.x - 44, card.yMax - 12, 88, 26), "TURN", UITheme.Gold, UITheme.Ink);
             }
         }
 
@@ -558,8 +630,8 @@ namespace FriendslopHexGame.Game
                 GUI.matrix = matrix;
             }
             var badge = new Rect(area.x + 46, area.center.y - 12, 28, 24);   // count beside the fan
-            Box(badge, new Color(0.08f, 0.06f, 0.04f, 0.9f));
-            GUI.Label(badge, count.ToString(), new GUIStyle(Label) { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter });
+            Round(badge, new Color(0.04f, 0.03f, 0.02f, 0.92f), 8);
+            Number(badge, "backs" + Mathf.RoundToInt(area.x) + "_" + Mathf.RoundToInt(area.y), count, UITheme.Caption, UITheme.Text);
         }
 
         // ---- robber steal: pick an opponent on the robber's hex, then one of their face-down cards ----
@@ -582,8 +654,9 @@ namespace FriendslopHexGame.Game
                 {
                     int v = victims[i];
                     var b = new Rect(bx + i * (bw + 12), r.y + 56, bw, 120);
-                    Box(b, v == stealFrom ? new Color(1, 1, 1, 0.22f) : new Color(0, 0, 0, 0.35f));
-                    Box(new Rect(b.x, b.y, b.width, 6), PieceSets.Colours[state.Players[v].PieceSet]);
+                    Round(b, v == stealFrom ? new Color(1, 1, 1, 0.22f) : new Color(0, 0, 0, 0.35f), UITheme.RadiusSmall);
+                    if (v == stealFrom) Round(b, UITheme.Gold, UITheme.RadiusSmall, 3.5f);
+                    Round(new Rect(b.x + 8, b.y + 4, b.width - 16, 6), PieceSets.Colours[state.Players[v].PieceSet], 3);
                     GUI.Label(new Rect(b.x, b.y + 10, b.width, 30), state.Players[v].Name, new GUIStyle(Label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold });
                     DrawCardBacks(new Rect(b.center.x - 37, b.y + 44, 74, 54), state.Players[v].CardCount);
                     if (GUI.Button(b, GUIContent.none, GUIStyle.none)) stealFrom = v;
@@ -654,7 +727,7 @@ namespace FriendslopHexGame.Game
                 var col = new Rect(panel.x + 24 + r * 124, panel.y + 56, 112, 150);
                 Box(col, ResourceColour(r));
                 GUI.Label(new Rect(col.x, col.y + 6, col.width, 24), Engine.ResourceNames[r], new GUIStyle(Label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, normal = { textColor = new Color(0.12f, 0.1f, 0.08f) } });
-                GUI.Label(new Rect(col.x, col.y + 34, col.width, 24), $"have {me.Cards[r]}", new GUIStyle(Label) { alignment = TextAnchor.MiddleCenter, fontSize = 18, normal = { textColor = new Color(0.12f, 0.1f, 0.08f) } });
+                GUI.Label(new Rect(col.x, col.y + 34, col.width, 24), $"have {me.Cards[r]}", new GUIStyle(Label) { alignment = TextAnchor.MiddleCenter, fontSize = UITheme.Caption, normal = { textColor = new Color(0.12f, 0.1f, 0.08f) } });
                 GUI.Label(new Rect(col.x, col.y + 60, col.width, 40), discardPick[r].ToString(), new GUIStyle(Label) { alignment = TextAnchor.MiddleCenter, fontSize = 32, fontStyle = FontStyle.Bold, normal = { textColor = new Color(0.55f, 0.08f, 0.06f) } });
                 if (Btn(new Rect(col.x + 6, col.y + 106, 46, 36), "−", discardPick[r] > 0)) discardPick[r]--;
                 if (Btn(new Rect(col.xMax - 52, col.y + 106, 46, 36), "+", discardPick[r] < me.Cards[r] && picked < owed)) discardPick[r]++;
@@ -697,15 +770,17 @@ namespace FriendslopHexGame.Game
             bool mine = mySeat >= 0 && (state.VertexOwner[edge.A] == mySeat || state.VertexOwner[edge.B] == mySeat);
             string what = generic ? "any resource" : Engine.ResourceNames[best.Resource];
 
-            var r = new Rect(pointer.x + 24, pointer.y - 150, 360, 220);
+            var r = new Rect(pointer.x + 24, pointer.y - 150, 400, 232);
             float screenWidth = Screen.width / (Screen.height / RefHeight);
             r.x = Mathf.Clamp(r.x, 8, screenWidth - r.width - 8);
-            r.y = Mathf.Clamp(r.y, 8, RefHeight - r.height - 8);
-            Box(r, Panel);
-            Box(new Rect(r.x, r.y, r.width, 5), generic ? Cream : ResourceColour(best.Resource));
-            GUI.Label(new Rect(r.x + 16, r.y + 14, 328, 44), $"{rate}:1  {(generic ? "Any-resource port" : what + " port")}", new GUIStyle(Label) { fontSize = 26 });
-            GUI.Label(new Rect(r.x + 16, r.y + 68, 328, 60), generic ? $"Give {rate} cards of ONE resource.\nReceive 1 resource of your choice." : $"Give {rate} {what}.\nReceive 1 resource of your choice.", new GUIStyle(Label) { fontSize = 22 });
-            GUI.Label(new Rect(r.x + 16, r.y + 148, 328, 58), mine ? "Your port rate applies in bank trades." : "Build a settlement at this port to use its rate.", new GUIStyle(Label) { fontSize = 20, normal = { textColor = mine ? new Color(0.6f, 1f, 0.65f) : Cream } });
+            r.y = Mathf.Clamp(r.y, 8, RefHeight - r.height - 14);
+            PanelBox(r);
+            Round(r, generic ? Cream : ResourceColour(best.Resource), UITheme.RadiusPanel, 4);
+            string heading = $"{rate}:1  {(generic ? "Any-resource port" : what + " port")}";
+            Text(new Rect(r.x + 18, r.y + 12, 364, 40), heading, FitSize(heading, 30, 364, true, 20), UITheme.Accent, TextAnchor.MiddleLeft, false, true);
+            Text(new Rect(r.x + 18, r.y + 58, 364, 84), generic ? $"Give {rate} cards of ONE resource. Receive 1 resource of your choice." : $"Give {rate} {what}. Receive 1 resource of your choice.", UITheme.Caption, UITheme.Text, TextAnchor.UpperLeft, false, false, true);
+            InsetBox(new Rect(r.x + 12, r.y + 150, 376, 68));
+            Text(new Rect(r.x + 22, r.y + 152, 356, 64), mine ? "✓ Your port rate applies in bank trades." : "Build a settlement at this port to use its rate.", 20, mine ? UITheme.Positive : UITheme.TextMuted, TextAnchor.MiddleLeft, false, false, true);
         }
         // ---- building costs card with Buy buttons ----
 
@@ -782,11 +857,12 @@ namespace FriendslopHexGame.Game
                 Phase.GameOver => "The game is finished. The winner and final scores are shown.",
                 _ => state.IsSpecialBuild ? "Build roads, settlements or cities, or buy development cards. No trading in this window." : state.ExtraWindow > 0 ? "Build, trade with the bank or use an eligible development card. Finish when you are done." : "Build, trade or use an eligible development card. End your turn when you are finished.",
             };
-            GUI.Label(new Rect(r.x + 14, r.y + 12, 332, 36), title, new GUIStyle(Label) { fontSize = 25 });
-            GUI.Label(new Rect(r.x + 14, r.y + 54, 332, 32), "Active: " + state.Players[state.Current].Name, new GUIStyle(Label) { fontSize = 20, normal = { textColor = Cream } });
-            GUI.Label(new Rect(r.x + 14, r.y + 94, 332, 106), explanation, new GUIStyle(Label) { fontSize = 21 });
-            Box(new Rect(r.x + 12, r.y + 208, 336, 64), new Color(1, 1, 1, 0.07f));
-            GUI.Label(new Rect(r.x + 20, r.y + 212, 320, 56), Banner(), new GUIStyle(Label) { fontSize = 21 });
+            Text(new Rect(r.x + 16, r.y + 10, 328, 40), title, FitSize(title, 30, 328, true, 20), UITheme.Accent, TextAnchor.MiddleLeft, false, true);
+            Badge(new Rect(r.x + 16, r.y + 54, 28, 28), PieceSets.Colours[state.Players[state.Current].PieceSet]);
+            Text(new Rect(r.x + 52, r.y + 52, 292, 32), state.Players[state.Current].Name, UITheme.Body, UITheme.Text, TextAnchor.MiddleLeft);
+            Text(new Rect(r.x + 16, r.y + 90, 328, 112), explanation, 20, UITheme.TextMuted, TextAnchor.UpperLeft, false, false, true);
+            InsetBox(new Rect(r.x + 12, r.y + 206, 336, 66));
+            Text(new Rect(r.x + 22, r.y + 208, 316, 62), Banner(), UITheme.Caption, UITheme.Text, TextAnchor.MiddleLeft, false, false, true);
         }
         void DrawBar(float w)
         {
@@ -801,19 +877,25 @@ namespace FriendslopHexGame.Game
 
             // Dice
             var dice = new Rect(r.x + 8, r.y + 12, 100, 90);
-            GUI.Label(dice, state.Die1 > 0 ? $"{state.Die1} + {state.Die2}\n= {state.DiceTotal}" : "-", new GUIStyle(Label) { fontSize = 24, alignment = TextAnchor.MiddleCenter });
+            InsetBox(dice);
+            if (state.Die1 > 0)
+            {
+                Number(new Rect(dice.x, dice.y + 4, dice.width, 52), "dice", state.DiceTotal, UITheme.HudNumber + 4, state.DiceTotal == 7 ? UITheme.Negative : UITheme.Text);
+                Text(new Rect(dice.x, dice.y + 56, dice.width, 28), $"{state.Die1} + {state.Die2}", UITheme.Caption, UITheme.TextMuted, TextAnchor.MiddleCenter);
+            }
+            else Text(dice, "DICE", UITheme.Caption, UITheme.TextMuted, TextAnchor.MiddleCenter, false, true);
 
             // Buttons
             bool main = MyTurn && state.Phase == Phase.Main;
             float bx = r.x + 116;
             if (MyTurn && state.Phase == Phase.Roll)
             {
-                if (Btn(new Rect(bx, r.y + 12, 348, 90), "Roll dice")) Act(GameAction.Of(ActionType.Roll));
+                if (Btn(new Rect(bx, r.y + 12, 348, 90), "Roll dice", true, ButtonKind.Primary)) Act(GameAction.Of(ActionType.Roll));
                 return;
             }
             // Building is bought from the costs card; this panel keeps trading and ending the turn.
             if (Btn(new Rect(bx, r.y + 12, 348, 42), trading ? "Close trade" : "Trade with the bank", main && !state.IsSpecialBuild)) trading = !trading;
-            if (Btn(new Rect(bx, r.y + 60, 348, 42), "End turn", main))
+            if (Btn(new Rect(bx, r.y + 60, 348, 42), "End turn", main, ButtonKind.Primary))
             {
                 trading = false;
                 Act(GameAction.Of(ActionType.EndTurn));
@@ -825,9 +907,9 @@ namespace FriendslopHexGame.Game
         void DrawHand(Rect area, PlayerState player)
         {
             hudRects.Add(area);
-            var caption = new GUIStyle(Label) { fontSize = 20, alignment = TextAnchor.MiddleCenter };
-            Box(new Rect(area.center.x - 170, RefHeight - 42, 340, 30), Panel);
-            GUI.Label(new Rect(area.x, RefHeight - 42, area.width, 30), $"YOUR HAND / {player.CardCount} cards", caption);
+            var caption = new GUIStyle(Label) { fontSize = UITheme.Caption, alignment = TextAnchor.MiddleCenter };
+            Round(new Rect(area.center.x - 150, RefHeight - 42, 300, 34), Panel, 14);
+            Text(new Rect(area.x, RefHeight - 42, area.width, 34), $"YOUR HAND  ·  {player.CardCount} cards", UITheme.Caption, UITheme.Text, TextAnchor.MiddleCenter);
             // Cards still flying in from the board are not in the hand yet.
             int count = 0;
             for (int resource = 0; resource < RulesetConfig.ResourceCount; resource++) count += HandShown(player, resource);
@@ -941,7 +1023,7 @@ namespace FriendslopHexGame.Game
             Box(card, raised ? Color.white : new Color(0.93f, 0.87f, 0.72f));
             var inner = new Rect(card.x + 4, card.y + 4, card.width - 8, card.height - 8);
             Box(inner, ResourceColour(resource));
-            var small = new GUIStyle(Label) { fontSize = 13, fontStyle = FontStyle.Bold,
+            var small = new GUIStyle(Label) { fontSize = UITheme.Caption, fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(0.12f, 0.13f, 0.10f) } };
             var art = cardArt[resource];
             if (art != null)
@@ -949,7 +1031,7 @@ namespace FriendslopHexGame.Game
                 GUI.DrawTexture(inner, art, ScaleMode.ScaleAndCrop, true);
                 var caption = new Rect(inner.x, inner.yMax - 22, inner.width, 22);
                 Box(caption, new Color(0.08f, 0.06f, 0.04f, 0.85f));
-                GUI.Label(caption, Engine.ResourceNames[resource], new GUIStyle(Label) { fontSize = 13, alignment = TextAnchor.MiddleCenter });
+                GUI.Label(caption, Engine.ResourceNames[resource], new GUIStyle(Label) { fontSize = UITheme.Caption, alignment = TextAnchor.MiddleCenter });
             }
             else
             {
@@ -969,25 +1051,24 @@ namespace FriendslopHexGame.Game
             for (int res = 0; res < RulesetConfig.ResourceCount; res++)
             {
                 int rate = Rules.TradeRate(state, mySeat, res);
-                var old = GUI.backgroundColor;
-                GUI.backgroundColor = give == res ? Color.yellow : Color.white;
-                if (Btn(new Rect(r.x + 16 + 142 * res, r.y + 48, 134, 64), $"{Engine.ResourceNames[res]}\n{rate} for 1", me.Cards[res] >= rate)) give = res;
-                GUI.backgroundColor = get == res ? Color.yellow : Color.white;
-                if (Btn(new Rect(r.x + 16 + 142 * res, r.y + 160, 134, 64), $"{Engine.ResourceNames[res]}\nBank: {state.Bank[res]}", state.Bank[res] > 0)) get = res;
-                GUI.backgroundColor = old;
+                if (Btn(new Rect(r.x + 16 + 142 * res, r.y + 48, 134, 64), $"{Engine.ResourceNames[res]}\n{rate} for 1", me.Cards[res] >= rate, ButtonKind.Secondary, give == res)) give = res;
+                if (Btn(new Rect(r.x + 16 + 142 * res, r.y + 160, 134, 64), $"{Engine.ResourceNames[res]}\nBank: {state.Bank[res]}", state.Bank[res] > 0, ButtonKind.Secondary, get == res)) get = res;
             }
             GUI.Label(new Rect(r.x + 16, r.y + 120, 708, 32), "RECEIVE — choose one resource", Label);
             bool ok = give >= 0 && get >= 0 && give != get && state.Bank[get] > 0 && me.Cards[give] >= Rules.TradeRate(state, mySeat, give);
             string exchange = give >= 0 && get >= 0 ? $"Give {Rules.TradeRate(state, mySeat, give)} {Engine.ResourceNames[give]} → Get 1 {Engine.ResourceNames[get]}" : "Choose what to give and receive";
-            if (Btn(new Rect(r.x + 16, r.y + 248, 708, 42), exchange, ok))
+            if (Btn(new Rect(r.x + 16, r.y + 248, 708, 46), exchange, ok, ButtonKind.Primary))
                 Act(new GameAction { Type = ActionType.BankTrade, Give = give, Get = get });
         }
         void DrawEnd(float w)
         {
-            var r = Hud(new Rect(w / 2 - 240, RefHeight / 2 - 90, 480, 180));
-            string text = problem ?? $"{state.Players[state.Winner].Name} wins with {state.Players[state.Winner].VictoryPoints} points!";
-            GUI.Label(new Rect(r.x + 20, r.y + 20, r.width - 40, 80), text, new GUIStyle(Label) { alignment = TextAnchor.MiddleCenter, fontSize = 24 });
-            if (Btn(new Rect(r.x + 140, r.y + 112, 200, 48), "Back to menu")) Leave();
+            var r = Hud(new Rect(w / 2 - 330, RefHeight / 2 - 130, 660, 270));
+            bool won = problem == null;
+            string headline = won ? state.Players[state.Winner].Name + " wins!" : "Game stopped";
+            string detail = won ? $"{state.Players[state.Winner].VictoryPoints} victory points" : problem;
+            Text(new Rect(r.x + 20, r.y + 24, r.width - 40, 70), headline, FitSize(headline, UITheme.H1, r.width - 60, true, 28), won ? UITheme.Gold : UITheme.Negative, TextAnchor.MiddleCenter, false, true);
+            Text(new Rect(r.x + 30, r.y + 100, r.width - 60, 70), detail, UITheme.Label, UITheme.Text, TextAnchor.MiddleCenter, false, false, true);
+            if (Btn(new Rect(r.center.x - 140, r.y + 186, 280, 60), "Back to menu", true, ButtonKind.Primary)) Leave();
         }
 
         void Leave()

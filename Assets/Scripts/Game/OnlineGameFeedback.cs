@@ -235,7 +235,7 @@ namespace FriendslopHexGame.Game
         /// <summary>Where a card ends up: my fanned hand (bottom left), or the other player's card backs in the player list.</summary>
         Vector2 Destination(FlyCard card) => card.Seat == mySeat
             ? new Vector2(296 + (card.Resource - 2) * 30, RefHeight - 75)
-            : new Vector2(332, 53 + 64 * card.Seat);
+            : new Vector2(PlayerCard(card.Seat).xMax - 58, PlayerCard(card.Seat).y + 58);
 
         static float EaseOutBack(float k)
         {
@@ -254,7 +254,7 @@ namespace FriendslopHexGame.Game
             for (int p = 0; p < rowFlash.Length; p++)
             {
                 float k = (now - rowFlash[p]) / RowFlashTime;
-                if (rowFlash[p] > 0 && k < 1) Box(new Rect(26, 26 + 64 * p, 360, 58), new Color(1, 1, 1, 0.3f * (1 - k)));
+                if (rowFlash[p] > 0 && k < 1) Round(PlayerCard(p), new Color(1, 1, 1, 0.35f * (1 - k)), UITheme.RadiusPanel);
             }
 
             float since = now - bannerStart;
@@ -263,8 +263,8 @@ namespace FriendslopHexGame.Game
                 float alpha = Mathf.Clamp01(since / 0.15f) * Mathf.Clamp01((BannerTime - since) / 0.4f);
                 float punch = 1 + 0.45f * Mathf.Exp(-7f * since) * Mathf.Cos(16f * since);
                 var r = new Rect(w / 2 - 250, 136, 500, 92);
-                Box(r, Fade(Panel, alpha * 0.94f));
-                Box(new Rect(r.x, r.y, r.width, 4), Fade(bannerTotal == 7 ? Blocked : Gold, alpha));
+                PanelBox(r, alpha);
+                Round(r, Fade(bannerTotal == 7 ? Blocked : Gold, alpha), UITheme.RadiusPanel, 4);
                 var badge = new Rect(r.x + 14, r.y + 14, 68, 68);
                 Box(new Rect(badge.x - 3, badge.y - 3, badge.width + 6, badge.height + 6), Fade(new Color(0.10f, 0.075f, 0.05f), alpha));
                 Box(badge, Fade(Cream, alpha));
@@ -274,7 +274,7 @@ namespace FriendslopHexGame.Game
                     fontSize = Mathf.RoundToInt(44 * punch), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Overflow,
                     normal = { textColor = Fade(hot ? new Color(0.65f, 0.025f, 0.02f) : new Color(0.06f, 0.045f, 0.03f), alpha) },
                 });
-                GUI.Label(new Rect(r.x + 100, r.y + 12, 390, 28), $"{state.Players[state.PrimaryPlayer % state.Players.Count].Name} rolled {bannerTotal}", new GUIStyle(Label) { fontSize = 19, normal = { textColor = Fade(Cream, alpha) } });
+                GUI.Label(new Rect(r.x + 100, r.y + 12, 390, 28), $"{state.Players[state.PrimaryPlayer % state.Players.Count].Name} rolled {bannerTotal}", new GUIStyle(Label) { fontSize = UITheme.Caption, normal = { textColor = Fade(Cream, alpha) } });
                 GUI.Label(new Rect(r.x + 100, r.y + 42, 390, 40), bannerText, new GUIStyle(Label) { fontSize = 23, fontStyle = FontStyle.Bold, normal = { textColor = Fade(Color.white, alpha) } });
             }
 
