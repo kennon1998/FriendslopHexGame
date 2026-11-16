@@ -13,6 +13,26 @@ MonoBehaviour:
   m_Name: ModelKit
   m_EditorClassIdentifier: FriendslopHexGame.Game::FriendslopHexGame.Game.ModelKit
   Models:
+  - Name: SM_Amb_HayBale
+    Model: {fileID: 919132149155446097, guid: 1ac97f6130c888a5d264579ef87ae0b6, type: 3}
+  - Name: SM_Amb_MineCart
+    Model: {fileID: 919132149155446097, guid: 0c3744bcae713b422aaf66a5548cb29d, type: 3}
+  - Name: SM_Amb_MineYard
+    Model: {fileID: 919132149155446097, guid: 2bc2172992ac2a64b6fdd318827cdb42, type: 3}
+  - Name: SM_Amb_Sheep
+    Model: {fileID: 919132149155446097, guid: 9cf9c39be6637eb2e17c330c1d67ac43, type: 3}
+  - Name: SM_Amb_Smoke
+    Model: {fileID: 919132149155446097, guid: 51bf02ea6ec681b04adf99fb1460a435, type: 3}
+  - Name: SM_Amb_Tractor
+    Model: {fileID: 919132149155446097, guid: 4f7fe59055e540465c0fdf6fd212b2ed, type: 3}
+  - Name: SM_Amb_TractorReel
+    Model: {fileID: 919132149155446097, guid: 2f3225b4e1a96034a44f1d32572d680b, type: 3}
+  - Name: SM_Amb_Tumbleweed
+    Model: {fileID: 919132149155446097, guid: 46a509e6d4b8f9c7bf226e2c91b7c6eb, type: 3}
+  - Name: SM_Amb_Wheelbarrow
+    Model: {fileID: 919132149155446097, guid: bf4eaa936136f5c5631e6f3b94964611, type: 3}
+  - Name: SM_Amb_WheelbarrowLoad
+    Model: {fileID: 919132149155446097, guid: f95e04f1d458ab8c51e6fb78221a515a, type: 3}
   - Name: SM_Die
     Model: {fileID: 919132149155446097, guid: 2aa767c2d9f447c3b58516fbe6d74a5b, type: 3}
   - Name: SM_Frame_Extended

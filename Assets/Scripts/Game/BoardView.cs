@@ -77,7 +77,9 @@ namespace FriendslopHexGame.Game
             {
                 var hex = topo.Hexes[h];
                 var centre = Pos(hex.X, hex.Z);
-                Spawn(TileModels[s.HexTerrain[h]], centre, Quaternion.Euler(0, 60 * rng.Next(6), 0), boardRoot);
+                var tile = Spawn(TileModels[s.HexTerrain[h]], centre, Quaternion.Euler(0, 60 * rng.Next(6), 0), boardRoot);
+                // Ambient life (sheep, tractor, mine cart, kiln smoke, tumbleweeds): visual only, per client.
+                BoardAmbience.Attach(tile, TileModels[s.HexTerrain[h]], s.Seed * 31 + h);
                 if (s.HexToken[h] > 0) hexTokens[h] = Spawn($"SM_Token_{s.HexToken[h]:00}", centre + Vector3.up * PlateTop, tokenFacing, boardRoot).transform;
                 hexPicks[h] = MakePick(PickKind.Hex, h, centre + Vector3.up * 0.3f, new Vector3(1.3f, 0.2f, 1.3f), Quaternion.identity);
             }
