@@ -211,3 +211,12 @@ Four small fixes the user asked for. 36/36 EditMode tests pass; not yet looked a
 - `TestBot.Development`: bots play a victory point card as soon as they hold one.
 - `DevCards.cs`: the Victory Point card has a Play button and new text. `OnlineGameShow.PlayedEffect`: "+1 victory point".
 - `EconomyTests`: `NewlyBoughtVictoryPointWinsButSpecialBuildingMustWait` became `VictoryPointCountsOnlyWhenPlayedAndNotDuringSpecialBuilding`; the hidden-hand test expects 0 points for a held card.
+
+## Round 19 — Done by Claude (2026-11-20, cleanup with the user's permission)
+
+No behaviour change. Presentation code only (`Assets/Scripts/Game/`). 36/36 EditMode tests pass.
+
+- Removed dead code: `DiceRoller.Hide`, `EconomyUi.DrawQuantity`, `Ui.Lane`, `Ui.Sea`, `Ui.MenuPanel`, and `OnlineGameFeedback.Fade` (a private copy of `Ui.Fade`).
+- `EconomyUi.DrawPickCard`: the one shared drawing for a pickable resource card (frame, art, dimming, count badge). Used by the trade sides and by Year of Plenty / Monopoly in `DevCards`.
+- Deleted the stray `StealCheck.Pick` / `StealCheck.Steal` files (each held `[]`) in the project root.
+- Still unused, not touched because they are in Core or networking: `Topology.EdgeBetween`, `NetSession.BroadcastState`.

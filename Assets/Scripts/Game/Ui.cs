@@ -15,11 +15,9 @@ namespace FriendslopHexGame.Game
     {
         public const float RefHeight = 900f;
         public static readonly Color Panel = UITheme.Panel;
-        public static readonly Color Lane = new Color(0.447f, 0.361f, 0.325f); // #725c53, the board lane brown
-        public static readonly Color Sea = new Color(0.525f, 0.918f, 0.992f);  // #86eafd
         public static readonly Color Cream = UITheme.Text;
 
-        static GUIStyle label, title, button, field, menuPanel, menuButton, measure;
+        static GUIStyle label, title, button, field, menuButton, measure;
 
         /// <summary>Scales the GUI to the reference height and returns the screen width in GUI units.</summary>
         public static float BeginScaled()
@@ -378,12 +376,6 @@ namespace FriendslopHexGame.Game
         }
 
         // ---------------------------------------------------------------- menu skin (kept for GUI.Toggle / derived styles)
-
-        public static GUIStyle MenuPanel => menuPanel ??= new GUIStyle
-        {
-            border = new RectOffset(24, 24, 24, 24),
-            normal = { background = RoundTexture(64, UITheme.RadiusPanel, UITheme.Panel, UITheme.PanelBorder, UITheme.Border) },
-        };
 
         public static GUIStyle MenuButton
         {

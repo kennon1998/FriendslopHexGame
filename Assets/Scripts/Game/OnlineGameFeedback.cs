@@ -246,8 +246,6 @@ namespace FriendslopHexGame.Game
             return 1 + C3 * k * k * k + C1 * k * k;
         }
 
-        static Color Fade(Color c, float alpha) => new Color(c.r, c.g, c.b, c.a * alpha);
-
         void DrawFeedback(float w)
         {
             if (Event.current.type != EventType.Repaint) return;

@@ -92,30 +92,28 @@ namespace FriendslopHexGame.Game
                 if (GUI.Button(card, GUIContent.none, GUIStyle.none) && can) { values[k]++; UiSound.Play(UiSound.Press); }
                 bool over = can && card.Contains(Event.current.mousePosition);
                 if (over && !UITheme.ReduceMotion) card = new Rect(card.x - 2, card.y - 5, card.width + 4, card.height + 5);
-                Round(new Rect(card.x - 3, card.y - 3, card.width + 6, card.height + 6), values[k] > 0 ? UITheme.Gold : UITheme.PanelBorder, 8);
-                var old = GUI.color;
-                if (!can && values[k] == 0) GUI.color = new Color(1, 1, 1, 0.35f);   // nothing to add here
-                if (cardArt[k] != null) GUI.DrawTexture(card, cardArt[k], ScaleMode.ScaleAndCrop, true);
-                else Box(card, ResourceColour(k));
-                GUI.color = old;
-                if (values[k] > 0)
-                {
-                    var badge = new Rect(card.xMax - 20, card.y - 10, 32, 32);
-                    Round(badge, UITheme.Gold, 16);
-                    Round(badge, UITheme.PanelBorder, 16, 2.5f);
-                    Number(badge, heading + k, values[k], UITheme.Caption, UITheme.Ink);
-                }
+                DrawPickCard(card, k, values[k] > 0, can, values[k], heading + k);
                 Text(new Rect(x - 3, box.y + 132, 66, 24), Engine.ResourceNames[k], 18, UITheme.Text, TextAnchor.MiddleCenter);
                 if (showHave) Text(new Rect(x - 3, box.y + 153, 66, 20), "have " + max(k), 16, UITheme.TextMuted, TextAnchor.MiddleCenter);
                 if (Btn(new Rect(x + 6, box.y + 180, 48, 36), "-", values[k] > 0)) values[k]--;
             }
         }
 
-        void DrawQuantity(Rect r, int[] values, int k, int maximum)
+        /// <summary>One pickable resource card (trades, Year of Plenty, Monopoly): gold frame when picked, dimmed when it
+        /// can't be picked, and a count badge when <paramref name="count"/> is above zero.</summary>
+        void DrawPickCard(Rect card, int resource, bool picked, bool can, int count, string badgeKey)
         {
-            if (Btn(new Rect(r.x, r.y, 36, r.height), "-", values[k] > 0)) values[k]--;
-            GUI.Label(new Rect(r.x + 40, r.y, 48, r.height), values[k].ToString(), Label);
-            if (Btn(new Rect(r.xMax - 36, r.y, 36, r.height), "+", values[k] < maximum)) values[k]++;
+            Round(new Rect(card.x - 3, card.y - 3, card.width + 6, card.height + 6), picked ? UITheme.Gold : UITheme.PanelBorder, 8);
+            var old = GUI.color;
+            if (!can && !picked) GUI.color = new Color(1, 1, 1, 0.35f);
+            if (cardArt[resource] != null) GUI.DrawTexture(card, cardArt[resource], ScaleMode.ScaleAndCrop, true);
+            else Box(card, ResourceColour(resource));
+            GUI.color = old;
+            if (count <= 0) return;
+            var badge = new Rect(card.xMax - 20, card.y - 10, 32, 32);
+            Round(badge, UITheme.Gold, 16);
+            Round(badge, UITheme.PanelBorder, 16, 2.5f);
+            Number(badge, badgeKey, count, UITheme.Caption, UITheme.Ink);
         }
     }
 }

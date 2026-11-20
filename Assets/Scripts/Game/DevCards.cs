@@ -193,19 +193,7 @@ namespace FriendslopHexGame.Game
                         if (plenty) plentyPick[r]++; else monopolyResource = r;
                         UiSound.Play(UiSound.Press);
                     }
-                    Round(new Rect(card.x - 3, card.y - 3, card.width + 6, card.height + 6), lit ? UITheme.Gold : UITheme.PanelBorder, 8);
-                    var old = GUI.color;
-                    if (!can && !lit) GUI.color = new Color(1, 1, 1, 0.35f);
-                    if (cardArt[r] != null) GUI.DrawTexture(card, cardArt[r], ScaleMode.ScaleAndCrop, true);
-                    else Box(card, ResourceColour(r));
-                    GUI.color = old;
-                    if (plenty && plentyPick[r] > 0)
-                    {
-                        var badge = new Rect(card.xMax - 20, card.y - 10, 32, 32);
-                        Round(badge, UITheme.Gold, 16);
-                        Round(badge, UITheme.PanelBorder, 16, 2.5f);
-                        Number(badge, "plenty" + r, plentyPick[r], UITheme.Caption, UITheme.Ink);
-                    }
+                    DrawPickCard(card, r, lit, can, plenty ? plentyPick[r] : 0, "plenty" + r);
                 }
                 if (plenty && Btn(new Rect(box.x + 396, box.y + 136, 110, 40), "Reset", plentyPick.Sum() > 0)) Array.Clear(plentyPick, 0, plentyPick.Length);
             }

@@ -116,12 +116,6 @@ namespace FriendslopHexGame.Game
         /// <summary>Seconds the current throw takes to come to rest, so feedback can wait for the result to show.</summary>
         public float Duration => frames.Count * Step;
 
-        public void Hide()
-        {
-            playStart = -1;
-            foreach (var d in dice) d.gameObject.SetActive(false);
-        }
-
         void Update()
         {
             if (playStart < 0 || frames.Count == 0) return;
